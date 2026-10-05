@@ -1,0 +1,20 @@
+{
+  "name": "healthcare-connect",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform where verified health workers register and patients find, book and are documented by them.",
+  "scripts": {
+    "db:migrate": "node db/migrate.js migrate",
+    "db:seed": "node db/migrate.js seed",
+    "db:status": "node db/migrate.js status",
+    "db:reset": "node db/migrate.js reset",
+    "db:test": "node db/run-tests.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "pg": "^8.13.1"
+  }
+}

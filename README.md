@@ -1,0 +1,83 @@
+# Healthcare Connect
+
+A website and app where verified health workers register their credentials, and patients find them, book them and have each visit documented in a patient file.
+
+The full requirements are in the "Healthcare Worker Connect — System Requirements & Capabilities" doc. This repository starts with the **database**.
+
+## 1. Install PostgreSQL (once)
+
+1. Download **Postgres.app** from https://postgresapp.com, drag it to Applications, open it and click **Initialize**.
+2. Let Terminal find the `psql` and `createdb` commands:
+
+   ```
+   sudo mkdir -p /etc/paths.d
+   echo /Applications/Postgres.app/Contents/Versions/latest/bin | sudo tee /etc/paths.d/postgresapp
+   ```
+
+   Close Terminal and open a new window.
+3. Create the database:
+
+   ```
+   createdb healthcare_connect
+   ```
+
+## 2. Set up the project
+
+```
+cd ~/healthcare_connect
+npm install
+cp .env.example .env
+```
+
+Open `.env` and replace `YOUR_MAC_USERNAME` with your Mac username (run `whoami` to see it).
+
+## 3. Build the database
+
+```
+npm run db:migrate   # create all tables, rules and functions
+npm run db:seed      # load cadres, equipment checklist and pledges
+npm run db:test      # check every rule works (changes nothing)
+```
+
+Other commands:
+
+| Command | What it does |
+| --- | --- |
+| `npm run db:status` | Shows which migrations have been applied |
+| `npm run db:reset` | Development only: deletes everything and rebuilds |
+
+To change the database later, **add a new file** such as `db/migrations/006_add_xyz.sql`. Never edit a migration that has already been applied: the runner will refuse to continue.
+
+## What is in the database
+
+| Area | Tables |
+| --- | --- |
+| Accounts | `users`, `notifications`, `audit_log` |
+| Practitioners | `cadres`, `practitioner_profiles`, `credentials`, `facilities`, `facility_members`, `availability_slots` |
+| Confidentiality pledge | `pledge_versions`, `pledge_signatures` |
+| Equipment readiness | `equipment_items`, `equipment_requirements`, `practitioner_equipment` |
+| Patients | `patients`, `patient_guardians`, `patient_files`, `consents` |
+| Visits | `bookings`, `messages`, `location_shares`, `safety_contacts`, `sos_alerts` |
+| Clinical record | `encounters`, `vitals`, `diagnoses`, `stg_links`, `encounter_attachments`, `encounter_amendments` |
+| Money and feedback | `payments`, `reviews`, `complaints` |
+
+## Rules the database enforces
+
+These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/tests/rules_test.sql` proves each one.
+
+- A practitioner is **approved** only with an active account, a verified profile, an approved practising licence that is in date, and a signed confidentiality pledge for their council (current version).
+- A practitioner is **bookable** only when approved and every essential equipment item for their cadre is approved and in date.
+- Only an approved practitioner **with the patient's consent** can open or add to a patient's file. Access ends when consent is withdrawn or the licence lapses.
+- A **signed encounter** (and its vitals, diagnoses and attachments) can never be edited or deleted. Corrections go in `encounter_amendments`, which are also permanent.
+- A practitioner cannot have two **overlapping bookings**. A home visit needs a pinned location.
+- Diagnoses carry **ICD-11 and ICD-10** codes and can link to the **Zambia Standard Treatment Guidelines** through `stg_links`.
+- **Live location** keeps only the last position, and `purge_finished_location_shares()` deletes it after the visit. Only check-in and check-out points are kept on the booking.
+- Ratings only after a **completed** visit. The **audit log** cannot be edited or deleted.
+- Search (`nearby_practitioners`) returns only bookable practitioners, with their position rounded to about 1 km.
+
+## Before launch: to do
+
+- **HPCZ pledge is a draft.** HPCZ's Code of Ethics is not online. Get it from HPCZ, replace the wording in a new seed or migration and set its status to `active`. Until then, doctors, clinical officers and physiotherapists cannot be approved (by design).
+- **Cadre list and equipment checklist are drafts** for the clinical review panel.
+- **`stg_links` is empty.** The clinical team needs to map common diagnoses to sections of the Zambia STG.
+- Location search uses PostgreSQL's built-in `earthdistance`. PostGIS can be added later if more advanced map features are needed.
