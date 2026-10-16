@@ -11,11 +11,14 @@ healthcare_connect/
 ├── db/        PostgreSQL schema, business rules, seeds and rule tests   → db/README.md
 ├── src/       the REST API (Node.js + Express 5)                        → src/README.md
 ├── test/      unit tests and the end-to-end API test                    → test/README.md
-├── scripts/   create the first admin, generate secrets                  → scripts/README.md
+├── scripts/   create the first admin, generate secrets, demo data       → scripts/README.md
+├── app/       the mobile and web app (React Native + Expo)              → app/README.md
 ├── docs/      CODE_WALKTHROUGH.md: a guided tour of the code
 ├── .env.example   copy to .env and fill in
 └── uploads/   uploaded documents (created automatically, private, not in git)
 ```
+
+**Try it quickly:** `npm run db:reset && npm run demo:data && npm run dev`, then start the app (see [app/README.md](app/README.md)) and sign in as patient `0961000001` / `Demo-pass-123`.
 
 **New to the code?** Start with [docs/CODE_WALKTHROUGH.md](docs/CODE_WALKTHROUGH.md). It follows a nurse from sign-up to being bookable and explains each file on the way.
 

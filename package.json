@@ -14,7 +14,8 @@
     "test": "node --test test/unit.test.js",
     "test:api": "node test/api.e2e.js",
     "admin:create": "node scripts/create-admin.js",
-    "secrets": "node scripts/make-secrets.js"
+    "secrets": "node scripts/make-secrets.js",
+    "demo:data": "node scripts/demo-data.js"
   },
   "engines": {
     "node": ">=18"

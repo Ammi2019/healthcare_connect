@@ -1,0 +1,141 @@
+// DEVELOPMENT ONLY: fills the database with example people so you can try the app.
+//   npm run demo:data
+//
+// Creates (all passwords: Demo-pass-123):
+//   admin@demo.zm                 administrator
+//   0971000001  Mary Banda        nurse in Chipata, verified and bookable, home visits, Mon–Fri 08:00–12:00
+//   0971000002  Joseph Mwale      midwife in Chipata, verified and bookable, Mon–Sat 14:00–17:00
+//   0961000001  Grace Tembo       patient, with one signed visit record from Mary Banda,
+//                                 a confirmed visit with Joseph Mwale, and his request to open her file
+//
+// Refuses to run when NODE_ENV=production. Run it on a fresh database (npm run db:reset).
+require('dotenv').config();
+const bcrypt = require('bcryptjs');
+const pool = require('../db/pool');
+const { encrypt } = require('../src/lib/crypto');
+
+if (process.env.NODE_ENV === 'production') {
+    console.error('demo-data is for development only.');
+    process.exit(1);
+}
+
+const PASSWORD = 'Demo-pass-123';
+
+/** The n-th Monday-to-Friday day after today, in Zambian time, as "YYYY-MM-DD". */
+function nextWeekday(n) {
+    const d = new Date(Date.now() + 2 * 3600 * 1000);   // Zambia is UTC+2
+    let found = 0;
+    while (found < n) {
+        d.setUTCDate(d.getUTCDate() + 1);
+        if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) found++;
+    }
+    return d.toISOString().slice(0, 10);
+}
+
+async function verifiedPractitioner(db, hash, adminId, { phone, name, cadre, regNo, lat, lng, fee, home, slots }) {
+    const { rows: [u] } = await db.query(
+        `INSERT INTO users (phone, password_hash, role, status) VALUES ($1, $2, 'practitioner', 'active') RETURNING id`, [phone, hash]);
+    await db.query(
+        `INSERT INTO practitioner_profiles (user_id, full_name, cadre_code, registration_number, bio, languages, latitude, longitude,
+                                           service_radius_km, offers_clinic_visits, offers_home_visits, consultation_fee,
+                                           practice_address, verification_status, verified_at, verified_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 15, true, $9, $10, 'Plot 12, Umodzi Road, Chipata', 'approved', now(), $11)`,
+        [u.id, name, cadre, regNo, `${name} has worked in Eastern Province for over ten years.`, ['English', 'Nyanja'], lat, lng, home, fee, adminId]);
+    const nextYear = `${new Date().getFullYear() + 1}-12-31`;
+    await db.query(
+        `INSERT INTO credentials (practitioner_id, type, number, issuer, expires_on, file_path, status, reviewed_by, reviewed_at)
+         VALUES ($1, 'practising_licence', $2, $3, $4, 'demo/licence.pdf', 'approved', $5, now()),
+                ($1, 'national_id', $6, 'Department of National Registration', NULL, 'demo/nrc.pdf', 'approved', $5, now())`,
+        [u.id, regNo, cadre === 'clinical_officer' ? 'HPCZ' : 'NMCZ', nextYear, adminId, encrypt('123456/78/1')]);
+    const { rows: [pv] } = await db.query(
+        `SELECT pv.id FROM pledge_versions pv JOIN cadres c ON c.regulator = pv.regulator
+         WHERE c.code = $1 AND pv.status = 'active' ORDER BY pv.version DESC LIMIT 1`, [cadre]);
+    if (pv) await db.query(`INSERT INTO pledge_signatures (practitioner_id, pledge_version_id, typed_name) VALUES ($1, $2, $3)`, [u.id, pv.id, name]);
+    await db.query(
+        `INSERT INTO practitioner_equipment (practitioner_id, item_id, evidence_path, serial_number, status, reviewed_by, reviewed_at, expires_on)
+         SELECT $1, er.item_id, 'demo/equipment.jpg', CASE WHEN ei.needs_serial_or_calibration THEN 'SN-DEMO' END, 'approved', $2, now(), current_date + 365
+         FROM equipment_requirements er JOIN equipment_items ei ON ei.id = er.item_id
+         WHERE er.cadre_code = $3 AND er.level = 'essential'`, [u.id, adminId, cadre]);
+    for (const [weekday, start, end] of slots) {
+        await db.query(`INSERT INTO availability_slots (practitioner_id, weekday, start_time, end_time, slot_minutes) VALUES ($1, $2, $3, $4, 30)`,
+            [u.id, weekday, start, end]);
+    }
+    const { rows: [r] } = await db.query('SELECT bookable FROM practitioner_readiness WHERE practitioner_id = $1', [u.id]);
+    if (!r.bookable) throw new Error(`${name} did not become bookable: check the seeds (pledge, equipment).`);
+    return u.id;
+}
+
+(async () => {
+    const db = await pool.connect();
+    try {
+        const { rows: [existing] } = await db.query(`SELECT 1 FROM users WHERE email = 'admin@demo.zm'`);
+        if (existing) { console.log('Demo data is already loaded. Run npm run db:reset first to start again.'); return; }
+        await db.query('BEGIN');
+        const hash = await bcrypt.hash(PASSWORD, 10);
+        const { rows: [admin] } = await db.query(
+            `INSERT INTO users (email, password_hash, role, status) VALUES ('admin@demo.zm', $1, 'admin', 'active') RETURNING id`, [hash]);
+
+        const weekdays = [1, 2, 3, 4, 5];
+        const mary = await verifiedPractitioner(db, hash, admin.id, {
+            phone: '+260971000001', name: 'Mary Banda', cadre: 'nurse', regNo: 'NMCZ/RN/12345', lat: -13.6357, lng: 32.6447,
+            fee: 150, home: true, slots: weekdays.map(d => [d, '08:00', '12:00']),
+        });
+        const joseph = await verifiedPractitioner(db, hash, admin.id, {
+            phone: '+260971000002', name: 'Joseph Mwale', cadre: 'midwife', regNo: 'NMCZ/RM/67890', lat: -13.6420, lng: 32.6590,
+            fee: 120, home: false, slots: [...weekdays, 6].map(d => [d, '14:00', '17:00']),
+        });
+
+        const { rows: [grace] } = await db.query(
+            `INSERT INTO users (phone, email, password_hash, role, status) VALUES ('+260961000001', 'grace@demo.zm', $1, 'patient', 'active') RETURNING id`, [hash]);
+        const { rows: [gp] } = await db.query(
+            `INSERT INTO patients (user_id, full_name, date_of_birth, sex, phone, created_by) VALUES ($1, 'Grace Tembo', '1990-05-01', 'female', '+260961000001', $1) RETURNING id`, [grace.id]);
+        const { rows: [gf] } = await db.query(
+            `INSERT INTO patient_files (patient_id, allergies, chronic_conditions, updated_by) VALUES ($1, 'Penicillin (rash)', 'None', $2) RETURNING id`, [gp.id, mary]);
+
+        // A visit with Mary tomorrow: Mary asked for access, Grace approved (ongoing), Mary recorded and signed the assessment
+        const { rows: [b1] } = await db.query(
+            `INSERT INTO bookings (patient_id, practitioner_id, type, status, starts_at, ends_at, reason, fee, visit_latitude, visit_longitude, visit_landmarks, created_by)
+             VALUES ($1, $2, 'home', 'confirmed', ($4::date + time '10:00') AT TIME ZONE 'Africa/Lusaka', ($4::date + time '10:30') AT TIME ZONE 'Africa/Lusaka',
+                     'Fever and headache', 150, -13.6402, 32.6518, 'Blue gate opposite the market', $3) RETURNING id`, [gp.id, mary, grace.id, nextWeekday(1)]);
+        await db.query(`INSERT INTO file_access_requests (patient_id, practitioner_id, booking_id, scope_requested, reason)
+                        VALUES ($1, $2, $3, 'ongoing', 'To review your history before the home visit')`, [gp.id, mary, b1.id]);
+        const { rows: [c1] } = await db.query(`INSERT INTO consents (patient_id, practitioner_id, scope, granted_by) VALUES ($1, $2, 'ongoing', $3) RETURNING id`, [gp.id, mary, grace.id]);
+        await db.query(`UPDATE file_access_requests SET status = 'approved', decided_by = $1, decided_at = now(), consent_id = $2 WHERE booking_id = $3`, [grace.id, c1.id, b1.id]);
+        const { rows: [enc] } = await db.query(
+            `INSERT INTO encounters (patient_file_id, booking_id, practitioner_id, module_code, presenting_complaint, history_of_complaint, histories,
+                                     examination, assessment_notes, plan, medications, investigations, follow_up_on)
+             VALUES ($1, $2, $3, 'opd', 'Fever and headache for 2 days', 'Fever with chills, no vomiting, no cough. No recent travel.',
+                     '{"allergies":"Penicillin (rash)","past_medical":"Malaria 2023"}',
+                     '{"general":{"status":"abnormal","findings":"Febrile, not pale"},"respiratory":{"status":"normal","findings":null},"abdomen":{"status":"normal","findings":null}}',
+                     'Uncomplicated malaria, RDT positive', 'Artemether-lumefantrine; fluids; return if worse',
+                     '[{"drug":"Artemether-lumefantrine","dose":"4 tablets","route":"oral","frequency":"twice daily","duration":"3 days"}]',
+                     '[{"test":"Malaria RDT","reason":"Fever","status":"result_available","result":"Positive"}]', current_date + 7)
+             RETURNING id`, [gf.id, b1.id, mary]);
+        await db.query(`INSERT INTO vitals (encounter_id, recorded_by, temperature_c, pulse_bpm, systolic_mmhg, diastolic_mmhg, resp_rate, spo2_pct, weight_kg, height_cm, pain_score)
+                        VALUES ($1, $2, 38.4, 98, 118, 76, 18, 98, 64, 160, 4)`, [enc.id, mary]);
+        await db.query(`INSERT INTO diagnoses (encounter_id, icd10_code, icd10_title, certainty, is_primary) VALUES ($1, 'B54', 'Unspecified malaria', 'confirmed', true)`, [enc.id]);
+        await db.query('UPDATE encounters SET signed_at = now() WHERE id = $1', [enc.id]);
+
+        // A visit with Joseph in two days: he has asked to open Grace's file and is waiting for her answer
+        const { rows: [b2] } = await db.query(
+            `INSERT INTO bookings (patient_id, practitioner_id, type, status, starts_at, ends_at, reason, fee, created_by)
+             VALUES ($1, $2, 'clinic', 'confirmed', ($4::date + time '14:00') AT TIME ZONE 'Africa/Lusaka', ($4::date + time '14:30') AT TIME ZONE 'Africa/Lusaka',
+                     'Family planning advice', 120, $3) RETURNING id`, [gp.id, joseph, grace.id, nextWeekday(2)]);
+        await db.query(`INSERT INTO file_access_requests (patient_id, practitioner_id, booking_id, scope_requested, reason)
+                        VALUES ($1, $2, $3, 'single_visit', 'To check your history before discussing family planning options')`, [gp.id, joseph, b2.id]);
+        await db.query(`INSERT INTO notifications (user_id, title, body, link) VALUES ($1, 'Joseph Mwale asks to open your patient file', 'To check your history before discussing family planning options', '/my-file/requests')`, [grace.id]);
+
+        await db.query('COMMIT');
+        console.log(`Demo data loaded. Password for every account: ${PASSWORD}
+  Patient:       0961000001 (Grace Tembo)
+  Practitioners: 0971000001 (Mary Banda, nurse), 0971000002 (Joseph Mwale, midwife)
+  Admin:         admin@demo.zm`);
+    } catch (err) {
+        await db.query('ROLLBACK').catch(() => {});
+        console.error('Demo data failed:', err.message);
+        process.exitCode = 1;
+    } finally {
+        db.release();
+        await pool.end();
+    }
+})();

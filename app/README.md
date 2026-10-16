@@ -1,0 +1,123 @@
+# app/ — Healthcare Connect mobile and web app
+
+One **React Native** codebase, built with **Expo**, that runs as:
+
+- an **Android** app
+- an **iPhone** app
+- a **website** in any browser (phone, tablet or computer)
+
+This first version covers the **patient journey**. Practitioner screens come next.
+
+## Run it
+
+You need the API running first (see the main [README](../README.md)), then:
+
+```
+cd ~/healthcare_connect
+npm run db:reset && npm run demo:data     # optional: example practitioners and a patient
+npm run dev                               # API on http://localhost:4000
+```
+
+Before starting the API for the **web** version, add the web address to `.env` in the project folder (not in `app/`), so the browser is allowed to call it:
+
+```
+CORS_ORIGINS=http://localhost:8081
+```
+
+In a second Terminal window:
+
+```
+cd ~/healthcare_connect/app
+npm install
+cp .env.example .env        # then check EXPO_PUBLIC_API_URL (see below)
+npx expo start
+```
+
+The Expo window then lets you open the app:
+
+| Press | Opens | `EXPO_PUBLIC_API_URL` |
+| --- | --- | --- |
+| `w` | in your web browser | `http://localhost:4000/api` |
+| `i` | in the iPhone simulator (needs Xcode) | `http://localhost:4000/api` |
+| `a` | in the Android emulator (needs Android Studio) | `http://10.0.2.2:4000/api` |
+| scan the QR code | on **your own phone** with the *Expo Go* app | `http://<your Mac's Wi-Fi IP>:4000/api` (find it with `ipconfig getifaddr en0`) |
+
+**Demo sign-in:** patient `0961000001`, password `Demo-pass-123`.
+
+## What the patient can do
+
+| Tab or screen | What it does | API used |
+| --- | --- | --- |
+| Welcome, Sign in, Create account | Patient accounts | `/auth/*` |
+| **Find care** | Practitioners near your location (or choose a town), filtered by distance, type and home visits | `/practitioners/nearby` |
+| Practitioner | Profile and checks, free times for the next 14 days, book a clinic, home (pin your location) or tele visit | `/practitioners/:id`, `/slots`, `POST /bookings` |
+| **My bookings** | Upcoming and past visits | `/bookings` |
+| Booking | Status, practitioner's phone once confirmed, cancel with a reason | `/bookings/:id`, `/cancel` |
+| **My file** | Approve or decline requests to open your file, see and withdraw who has access, health summary, visit records | `/my-file`, `/my-file/requests`, `/consents` |
+| Visit record | The full signed assessment: triage, vitals, examination, diagnosis (ICD), plan | `/my-file` |
+| Who opened my file | Every opening, change, download and share | `/my-file/access-log` |
+| Share my file | Create a link (expiry and view limit), see links (including any an administrator made), revoke your own | `/my-file/shares` |
+| Shared patient file | The page a share-link recipient opens in a browser; no sign-in | `/shared/:token` |
+| **Account** | Your details, notifications, sign out | `/auth/me`, `/auth/notifications` |
+
+## How the code is organised
+
+```
+app/
+├── app.json              name, icons, permissions (location), web output
+├── .env.example          where the API is
+└── src/
+    ├── app/              one file per screen (Expo Router: the file path is the screen's address)
+    │   ├── _layout.tsx   decides which screens exist: signed out / patient / other roles
+    │   ├── (auth)/       welcome, sign in, sign up
+    │   ├── (tabs)/       Find care, My bookings, My file, Account
+    │   ├── practitioner/[id].tsx, booking/[id].tsx, visit/[id].tsx
+    │   ├── access-log.tsx, shares.tsx, notifications.tsx
+    │   └── shared/[token].tsx   public page for share-link recipients
+    ├── components/       VisitRecord (used by My file and the shared page)
+    ├── lib/
+    │   ├── api.ts        calls the API, sends the sign-in token, turns errors into messages per field
+    │   ├── auth.tsx      who is signed in (useAuth)
+    │   ├── storage.ts    keeps the token: secure storage on phones, browser storage on the web
+    │   ├── useApi.ts     loads a screen's data and reloads it when you come back
+    │   ├── format.ts     dates and times always in Zambian time; labels
+    │   └── config.ts     API address
+    └── ui/
+        ├── theme.ts      colours (light and dark mode), spacing
+        └── components.tsx  Screen, Button, Field, Choice, Card, Badge, Notice ...
+```
+
+**Design choices**
+
+- **No UI library.** The app stays small on mobile data.
+- **Dark mode** follows the phone's setting.
+- **Large touch targets** (48 px), screen-reader labels on every button, and a comfortable reading width on tablets and computers.
+- **Times are always shown in Zambian time**, whatever the phone is set to.
+- **Signing in uses the operating system's secure storage on phones.** On the web, the browser's storage is used, because secure storage doesn't exist there.
+
+## Checks
+
+```
+npx tsc --noEmit                      # type-check
+npx expo export --platform web        # build the website into dist/
+```
+
+The patient journey was tested in a real browser at phone and desktop sizes, in light and dark mode, against the API with demo data. It covered: sign in, find nearby, choose a slot, book, view bookings, approve a request, view a visit record, access log, create a share link and open it as the recipient.
+
+## Building the real apps
+
+Use EAS, Expo's cloud build service (no Xcode or Android Studio needed):
+
+```
+npx eas-cli@latest build --platform android   # .apk / .aab for the Play Store
+npx eas-cli@latest build --platform ios       # needs an Apple Developer account
+npx expo export --platform web                # website: upload dist/ to any static host
+```
+
+The app IDs are `zm.healthcareconnect.app`; change them in `app.json` before publishing if you prefer another.
+
+## Next
+
+- Practitioner screens: documents, pledge, equipment, availability, bookings, access requests, the assessment
+- Adding dependants (a parent's children) and switching between them
+- A map for the home-visit pin, instead of "use my current location"
