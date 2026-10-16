@@ -1,10 +1,14 @@
-// Administrator: create verifier accounts, suspend or reactivate accounts, read the audit log.
+// Administrator: create verifier accounts, suspend or reactivate accounts, read the audit log,
+// and (owner's decision) open any patient file and share it with anyone. Every file view and
+// share is written to the append-only audit log and the patient is notified.
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const pool = require('../../db/pool');
 const { check, isUuid } = require('../lib/validate');
 const { notFound, conflict, badRequest } = require('../lib/errors');
 const { audit, notify } = require('../lib/audit');
+const { buildPatientFile } = require('../lib/patientFile');
+const { readShare, createShare, SHARE_LIST_SQL } = require('../lib/shares');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
@@ -74,6 +78,66 @@ router.get('/audit', async (req, res) => {
          WHERE ($1::text IS NULL OR object_type = $1) AND ($2::text IS NULL OR object_id = $2) AND ($3::uuid IS NULL OR actor_id = $3)
          ORDER BY created_at DESC LIMIT 300`, [objectType, objectId, actor]);
     res.json({ entries: rows });
+});
+
+// ---------- Patient files ----------
+async function patientUser(patientId) {
+    const { rows: [p] } = await pool.query('SELECT id, user_id FROM patients WHERE id = $1', [patientId]);
+    if (!p) throw notFound('Patient not found.');
+    return p;
+}
+
+// GET /api/admin/patients?q=  -> find a patient by name or phone
+router.get('/patients', async (req, res) => {
+    const v = check(req.query);
+    const q = v.string('q', { required: true, min: 2, max: 100, label: 'Search' });
+    v.done();
+    const { rows } = await pool.query(
+        `SELECT p.id, p.full_name, p.date_of_birth, p.sex, COALESCE(p.phone, u.phone) AS phone
+         FROM patients p LEFT JOIN users u ON u.id = p.user_id
+         WHERE p.full_name ILIKE '%' || $1 || '%' OR p.phone LIKE '%' || $1 || '%' OR u.phone LIKE '%' || $1 || '%'
+         ORDER BY p.full_name LIMIT 50`, [q]);
+    await audit(req, 'admin.patient_search', null, null, { q });
+    res.json({ patients: rows });
+});
+
+// GET /api/admin/patients/:id/file  -> the whole file (signed visits). Audited; the patient is told.
+router.get('/patients/:id/file', async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound();
+    const p = await patientUser(req.params.id);
+    const file = await buildPatientFile(p.id);
+    await audit(req, 'file.view', 'patient', p.id, { by: 'admin' });
+    if (p.user_id) await notify(p.user_id, 'An administrator opened your file', 'You can see every opening in your access log.', '/my-file/access-log');
+    res.json({ file });
+});
+
+// POST /api/admin/patients/:id/shares  { recipient_name, recipient_contact, recipient_organisation?, lawful_basis?, note?,
+//                                         expires_in_days? (1-90, default 7), max_views? (1-50, default 3) }
+router.post('/patients/:id/shares', async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound();
+    const p = await patientUser(req.params.id);
+    const { v, out } = readShare(req.body, 'admin');
+    v.done();
+    const result = await createShare(p.id, req.user.id, out);
+    await audit(req, 'share.create', 'patient', p.id, { share_id: result.share.id, by: 'admin', recipient: out.recipient_name, basis: out.lawful_basis });
+    if (p.user_id) await notify(p.user_id, 'An administrator shared your file', `Shared with ${out.recipient_name}${out.recipient_organisation ? ' (' + out.recipient_organisation + ')' : ''}.`, '/my-file/shares');
+    res.status(201).json({ ...result, message: 'Share link created. It is shown only once: copy it now.' });
+});
+
+// GET /api/admin/patients/:id/shares, POST /api/admin/shares/:shareId/revoke
+router.get('/patients/:id/shares', async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound();
+    const { rows } = await pool.query(SHARE_LIST_SQL + ' WHERE s.patient_id = $1 ORDER BY s.created_at DESC', [req.params.id]);
+    res.json({ shares: rows });
+});
+router.post('/shares/:shareId/revoke', async (req, res) => {
+    if (!isUuid(req.params.shareId)) throw notFound();
+    const { rows: [s] } = await pool.query(
+        'UPDATE file_shares SET revoked_at = now(), revoked_by = $2 WHERE id = $1 AND revoked_at IS NULL RETURNING patient_id',
+        [req.params.shareId, req.user.id]);
+    if (!s) throw notFound('Share not found or already revoked.');
+    await audit(req, 'share.revoke', 'patient', s.patient_id, { share_id: req.params.shareId, by: 'admin' });
+    res.json({ message: 'Link revoked.' });
 });
 
 module.exports = router;

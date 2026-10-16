@@ -50,16 +50,22 @@ The journey, in order:
 14. A clinical officer (HPCZ) cannot sign the draft pledge
 15. A patient registers and is kept out of practitioner and verifier areas
 16. Free slots: Monday 08:00–12:00 becomes eight 30-minute times; nothing on Tuesdays; past dates refused
-17. Booking checks: pin required, time zone required, only exact free slots, visit type offered, home inside the 15 km service area, practitioners can't book
-18. A home visit is booked with single-visit consent; the slot disappears, double booking is refused, the nurse is notified
+17. Booking checks: pin, time zone, exact free slots, visit type offered, service area, practitioners can't book
+18. A home visit is booked; the slot disappears, double booking is refused, the nurse is notified
 19. Before confirming, the nurse sees distance only; the patient cannot confirm their own booking
 20. Confirming shares the pin, landmarks and phone numbers
-21. Consent: ongoing access opens the file, a duplicate is refused, withdrawing closes it, and withdrawn consents can't be deleted or switched back on
-22. The visit: too-early check-in and no-show refused, home check-in needs GPS, times can't be changed, no going backwards, check-out completes it, contact details hidden afterwards, closed bookings can't be edited or deleted
-23. Cancelling needs a reason, frees the slot and notifies the other side; the nurse can decline
-24. Strangers and verifiers can't see a booking or book for someone else; the audit log has every step
-25. Suspension signs the nurse out and removes them from search
-26. A lapsed licence is expired by housekeeping
-27. The audit log recorded the important actions and cannot be altered
+21. File access only by request: booking gives no access; the nurse asks with a reason; one pending request; the patient declines, then approves; consent without a request is refused by the database
+22. Standard OPD assessment: module must fit the patient; one per booking; examination checks; incomplete record cannot be signed; vitals ranges and BMI; ETAT refused for adults; ICD code checks and one primary diagnosis; signing locks it (also in the database); amendments
+23. Child (guardian booking): ETAT categories worked out by the database (shock needs all three signs, severe dehydration needs two signs plus diarrhoea, AVPU V is priority), a typed-in category is recalculated, Under Five fields validated and required, triage locked after signing
+24. The patient holds the file: view, export, the child's file as guardian, access log with names
+25. Patient sharing: allowed reasons only, view limit, used-up and fake links refused, revoke, only a hash stored, the patient is told when it is opened
+26. Administrator: verifiers can't open files; search; open any file with no consent; share with a regulator; the patient sees and is told about it; only the admin revokes their own links; share rows can't be edited or deleted
+27. Withdrawing consent closes the file to the nurse; consent records can't be deleted
+28. The visit: check-in window, home GPS, fixed times, no going backwards, check-out, contact details hidden afterwards, closed bookings locked
+29. Cancelling needs a reason, frees the slot and notifies the other side; the nurse can decline
+30. Strangers and verifiers can't see a booking or book for someone else; the audit log has every step
+31. Suspension signs the nurse out and removes them from search
+32. A lapsed licence is expired by housekeeping
+33. The audit log recorded the important actions and cannot be altered
 
 Each step prints `PASS`. The first failure stops the run and shows which step failed.

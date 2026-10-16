@@ -183,10 +183,42 @@ So a licence expiring tomorrow automatically makes the nurse unbookable. Nobody 
    - **Cancel:** either side, with a reason.
 5. **The database guards every move** (`006_booking_rules.sql`). Even a direct SQL update can't skip check-in, reopen a closed booking, change its time, or delete it.
 
-**Consent** (`routes/consents.js`) is the patient's key to their file:
-- `single_visit` works from a day before the visit to a day after it; `ongoing` works until withdrawn.
-- Withdrawing takes effect immediately. The record is kept, never deleted, and can't be switched back on: the patient gives a new consent instead.
-- The nurse's booking detail shows `file_access: true/false`, worked out by the database function `can_access_patient_file`.
+### Step 7 — the nurse asks to open the patient's file
+
+Booking a visit does **not** open the file.
+
+1. The nurse sends `POST /api/bookings/:id/request-access` with a reason (and `single_visit` or `ongoing`). Only an approved practitioner with an open booking can ask, and only one request can be waiting per booking.
+2. The patient sees it in `GET /api/my-file/requests` and approves or declines (`routes/myFile.js`). Approving creates the consent and marks the request approved in **one transaction**. The database refuses any consent that doesn't come from a pending request.
+3. `single_visit` opens the file from a day before the visit until a day after it; `ongoing` lasts until the patient withdraws it (`POST /api/consents/:id/withdraw`). Withdrawing works immediately, and the record is kept.
+
+### Step 8 — the standard assessment (`routes/encounters.js`)
+
+The order follows an OPD Medical Encounter in **SmartCare Pro**, Zambia's national EHR:
+
+| Step | Endpoint | Checks |
+| --- | --- | --- |
+| Start | `POST /api/encounters { booking_id, module_code }` | Your open booking; the patient's authorisation; the module fits the patient (e.g. Antenatal only for women aged 10–60, Under Five only for children under 5) |
+| Reason, histories, exam, module fields, plan | `PUT /api/encounters/:id` | Known examination systems only; "abnormal" needs findings; Obs & Gynae only for women, paediatric history only for children; module fields type-checked against `assessment_modules` |
+| Vitals and anthropometry | `POST …/vitals` | Ranges; diastolic below systolic; BMI calculated by the database |
+| Triage (children) | `PUT …/triage` | WHO ETAT. The database calculates the category and reasons, and refuses adults |
+| Diagnosis | `POST …/diagnoses` | ICD-11 and/or ICD-10 code format; one primary; Zambia STG section linked automatically when known |
+| Sign | `POST …/sign` | Reason, vitals, examination, a primary diagnosis, plan, required module fields, and triage for children; then locked for good |
+| Correct | `POST …/amendments` | Only after signing; field, new value and reason |
+
+**ETAT in one paragraph:** if any emergency sign is present (obstructed or absent breathing, severe respiratory distress, central cyanosis, shock, coma, convulsing, severe dehydration) the child is **emergency**. Otherwise, any priority sign (tiny baby under 2 months, very hot, trauma, severe pallor, poisoning, severe pain, respiratory distress, restless or lethargic, urgent referral, severe wasting, oedema of both feet, major burns) makes them **priority**. Otherwise they are **non-urgent**. This lives in `triage_calculate()` in the database, so no one can type a different category.
+
+### Step 9 — the patient holds the file (`routes/myFile.js`)
+
+- `GET /api/my-file` and `/export`: the whole file (signed visits) built by `lib/patientFile.js`. The same builder serves practitioners, administrators and share links, so everyone sees the same record.
+- `GET /api/my-file/access-log`: every opening, change, export and share, with the practitioner's name, "Administrator" or "Share link".
+- Sharing: `POST /api/my-file/shares` returns a link **once**. Only a hash of it is stored. Every opening uses one view, is audited, and notifies the patient.
+- Guardians add `?patient_id=` to act for their child.
+
+### Step 10 — administrators
+
+By the owner's decision, an administrator can open any file (`GET /api/admin/patients/:id/file`) and share it with anyone (`POST /api/admin/patients/:id/shares`) without a reason. These two safeguards always apply:
+- the action goes into the append-only audit log, which the patient sees in their access log
+- the patient gets a notification
 
 ### The admin (`routes/admin.js`)
 Creates verifier and admin accounts, suspends or reactivates users (a reason is required and recorded), and reads the audit log with filters. An admin cannot change their own account status.
@@ -197,7 +229,9 @@ Creates verifier and admin accounts, suspends or reactivates users (a reason is 
 
 | Threat | Protection | Where |
 | --- | --- | --- |
-| Stolen database dump | bcrypt passwords; encrypted NRC numbers | `routes/auth.js`, `lib/crypto.js` |
+| Stolen database dump | bcrypt passwords; encrypted NRC numbers; share links stored only as hashes | `routes/auth.js`, `lib/crypto.js`, `lib/shares.js` |
+| Practitioner reading files without permission | Request → patient approval only; checked on every read and write | `007_assessment_and_file_access.sql`, `routes/patientFiles.js` |
+| A tampered triage category | Calculated by the database from the signs | `triage_calculate()` |
 | SQL injection | Parameterised queries only | every `pool.query` |
 | Someone using another role's pages | `requireAuth` + `requireRole` on every router | `middleware/auth.js` |
 | Suspended user with a valid token | User re-read on every request | `middleware/auth.js` |
@@ -211,7 +245,7 @@ Creates verifier and admin accounts, suspends or reactivates users (a reason is 
 
 ## 8. Where to go next
 
-The database already has tables for: encounters with ICD-10/ICD-11 diagnoses, chat, live location, SOS, payments, reviews and complaints. To build each one, follow "Adding a new area" in [src/README.md](../src/README.md#adding-a-new-area-for-example-encounters), using `routes/bookings.js` as the model.
+The database already has tables for: chat, live location, SOS, payments, reviews and complaints. To build each one, follow "Adding a new area" in [src/README.md](../src/README.md#adding-a-new-area-for-example-encounters), using `routes/bookings.js` as the model.
 
 Other documentation:
 - [README.md](../README.md): install, run, endpoints

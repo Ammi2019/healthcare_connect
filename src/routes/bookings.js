@@ -113,8 +113,9 @@ function readPoint(v, required, label) {
 // POST /api/bookings
 //   { practitioner_id, type: clinic|home|tele, starts_at: "2026-10-19T08:00:00+02:00", reason?,
 //     visit_latitude?, visit_longitude?, visit_landmarks?   (required for home visits)
-//     patient_id?        (only when booking for someone you are a guardian of)
-//     share_file?: none|single_visit|ongoing   (give the practitioner access to the patient file) }
+//     patient_id?        (only when booking for someone you are a guardian of) }
+// Booking does NOT open the patient file: the practitioner asks for access separately
+// (POST /api/bookings/:id/request-access) and the patient decides.
 router.post('/', async (req, res) => {
     if (req.user.role !== 'patient') throw forbidden('Only patients and guardians can make bookings.');
     const v = check(req.body);
@@ -123,7 +124,6 @@ router.post('/', async (req, res) => {
     const startsRaw = v.string('starts_at', { required: true, max: 40, label: 'Start time' });
     const reason = v.string('reason', { max: 1000, label: 'Reason for the visit' });
     const patientRequested = v.string('patient_id', { max: 40 });
-    const shareFile = v.oneOf('share_file', ['none', 'single_visit', 'ongoing']) || 'none';
     const lat = v.number('visit_latitude', { min: -90, max: 90, label: 'Visit latitude' });
     const lng = v.number('visit_longitude', { min: -180, max: 180, label: 'Visit longitude' });
     const landmarks = v.string('visit_landmarks', { max: 300, label: 'Landmarks' });
@@ -160,12 +160,6 @@ router.post('/', async (req, res) => {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
             [patientId, p.user_id, type, slot.starts_at, slot.ends_at, reason, p.consultation_fee,
              type === 'home' ? lat : null, type === 'home' ? lng : null, type === 'home' ? landmarks : null, req.user.id]);
-        if (shareFile !== 'none') {
-            await db.query(
-                `INSERT INTO consents (patient_id, practitioner_id, scope, booking_id, granted_by) VALUES ($1, $2, $3, $4, $5)`,
-                [patientId, p.user_id, shareFile, shareFile === 'single_visit' ? b.id : null, req.user.id]);
-            await audit(req, 'consent.grant', 'patient', patientId, { practitioner_id: p.user_id, scope: shareFile, booking_id: b.id }, db);
-        }
         await notify(p.user_id, `New ${TYPE_WORDS[type]} request`, reason, `/practitioner/bookings/${b.id}`, db);
         await audit(req, 'booking.create', 'booking', b.id, { practitioner_id: p.user_id, type }, db);
         return b;
@@ -268,6 +262,25 @@ router.post('/:id/no-show', async (req, res) => {
     await audit(req, 'booking.no_show', 'booking', b.id);
     await notify(patientContact(b), 'Visit marked as missed', `${b.practitioner_name} recorded that the visit did not take place.`, `/bookings/${b.id}`);
     res.json({ message: 'Marked as a no-show.' });
+});
+
+// POST /api/bookings/:id/request-access  { reason, scope?: single_visit|ongoing }
+// Ask the patient to let you open their file. The patient approves or declines in /api/my-file/requests.
+router.post('/:id/request-access', async (req, res) => {
+    const { b, side } = await loadBooking(req);
+    onlyPractitioner(side);
+    const v = check(req.body);
+    const reason = v.string('reason', { required: true, min: 5, max: 500, label: 'Why you need the file' });
+    const scope = v.oneOf('scope', ['single_visit', 'ongoing']) || 'single_visit';
+    v.done();
+    const { rows: [a] } = await pool.query('SELECT can_access_patient_file($1, $2) AS ok', [b.practitioner_id, b.patient_id]);
+    if (a.ok) throw conflict('You already have access to this patient\'s file.');
+    const { rows: [r] } = await pool.query(
+        `INSERT INTO file_access_requests (patient_id, practitioner_id, booking_id, scope_requested, reason)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`, [b.patient_id, b.practitioner_id, b.id, scope, reason]);
+    await notify(patientContact(b), `${b.practitioner_name} asks to open your patient file`, reason, '/my-file/requests');
+    await audit(req, 'consent.request', 'patient', b.patient_id, { request_id: r.id, booking_id: b.id, scope });
+    res.status(201).json({ request_id: r.id, message: 'Request sent. The patient will approve or decline it.' });
 });
 
 // ---------- Either side ----------

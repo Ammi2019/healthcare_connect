@@ -114,9 +114,21 @@ SELECT pg_temp.expect_error($$INSERT INTO encounters (patient_file_id, practitio
     SELECT pf.id, (SELECT v FROM t_ids WHERE k='nurse'), 'fever' FROM patient_files pf$$,
     'cannot write an encounter without consent');
 
+SELECT pg_temp.expect_error($$INSERT INTO consents (patient_id, practitioner_id, scope, booking_id, granted_by)
+    SELECT (SELECT v FROM t_ids WHERE k='patient'), (SELECT v FROM t_ids WHERE k='nurse'), 'single_visit',
+           (SELECT v FROM t_ids WHERE k='booking'), (SELECT v FROM t_ids WHERE k='patient_user')$$,
+    'no consent without a request from the practitioner');
+
+-- The nurse asks; the patient approves (consent first, then the request records it)
+INSERT INTO file_access_requests (patient_id, practitioner_id, booking_id, reason)
+SELECT (SELECT v FROM t_ids WHERE k='patient'), (SELECT v FROM t_ids WHERE k='nurse'), (SELECT v FROM t_ids WHERE k='booking'),
+       'Need history for fever assessment';
 INSERT INTO consents (patient_id, practitioner_id, scope, booking_id, granted_by)
 SELECT (SELECT v FROM t_ids WHERE k='patient'), (SELECT v FROM t_ids WHERE k='nurse'), 'single_visit',
        (SELECT v FROM t_ids WHERE k='booking'), (SELECT v FROM t_ids WHERE k='patient_user');
+UPDATE file_access_requests SET status = 'approved', decided_at = now(),
+       decided_by = (SELECT v FROM t_ids WHERE k='patient_user'), consent_id = (SELECT id FROM consents LIMIT 1);
+SELECT pg_temp.expect_error($$UPDATE file_access_requests SET status = 'declined'$$, 'a decided request cannot be changed');
 
 SELECT pg_temp.expect(can_access_patient_file((SELECT v FROM t_ids WHERE k='nurse'), (SELECT v FROM t_ids WHERE k='patient')),
     'access with single-visit consent during the visit');
@@ -160,7 +172,10 @@ SELECT pg_temp.expect(NOT can_access_patient_file((SELECT v FROM t_ids WHERE k='
     'access ends when consent is withdrawn');
 SELECT pg_temp.expect_error($$UPDATE consents SET withdrawn_at = NULL$$, 'a withdrawn consent cannot be switched back on');
 SELECT pg_temp.expect_error($$DELETE FROM consents$$, 'consent records are never deleted');
--- The patient gives consent again (a new record)
+-- The nurse asks again and the patient gives consent again (a new record)
+INSERT INTO file_access_requests (patient_id, practitioner_id, booking_id, reason)
+SELECT (SELECT v FROM t_ids WHERE k='patient'), (SELECT v FROM t_ids WHERE k='nurse'), (SELECT v FROM t_ids WHERE k='booking'),
+       'Continuing the assessment';
 INSERT INTO consents (patient_id, practitioner_id, scope, booking_id, granted_by)
 SELECT (SELECT v FROM t_ids WHERE k='patient'), (SELECT v FROM t_ids WHERE k='nurse'), 'single_visit',
        (SELECT v FROM t_ids WHERE k='booking'), (SELECT v FROM t_ids WHERE k='patient_user');

@@ -10,9 +10,11 @@ db/
 │   ├── 003_patients_and_records.sql
 │   ├── 004_engagement.sql
 │   ├── 005_rules.sql
-│   └── 006_booking_rules.sql
+│   ├── 006_booking_rules.sql
+│   └── 007_assessment_and_file_access.sql
 ├── seeds/
-│   └── 001_reference_data.sql   cadres, equipment checklist, pledge texts
+│   ├── 001_reference_data.sql   cadres, equipment checklist, pledge texts
+│   └── 002_assessment_modules.sql  SmartCare-style assessment modules (drafts)
 ├── tests/
 │   └── rules_test.sql           proves every rule in 005_rules.sql
 ├── migrate.js           migration runner (npm run db:migrate / db:seed / db:status / db:reset)
@@ -30,6 +32,7 @@ db/
 | `004_engagement.sql` | `messages` (chat, always tied to a booking), `location_shares`, `safety_contacts`, `sos_alerts`, `payments`, `reviews`, `complaints`. |
 | `005_rules.sql` | The business rules as SQL functions, a view and triggers. See below. |
 | `006_booking_rules.sql` | Booking lifecycle and consent rules, and `practitioner_free_slots`. See below. |
+| `007_assessment_and_file_access.sql` | Access requests, consent only by approving a request, WHO ETAT triage, administrator access, share links, SmartCare-style assessment structure (vitals additions, histories, modules). See below. |
 
 ## The rules (005_rules.sql)
 
@@ -65,6 +68,21 @@ requested ──► confirmed ──► in_progress ──► completed
 | `consents_guard` | trigger | Only the patient's own account or a registered guardian can give consent, only to an approved practitioner. A single-visit consent must point at an open booking between the same two people. The only change allowed is withdrawing, once. Consents are never deleted. |
 | `consents_one_ongoing`, `consents_one_per_booking` | unique indexes | One live ongoing consent per patient and practitioner, and one live single-visit consent per booking. |
 | `practitioner_free_slots(id, day)` | function | Turns weekly availability (stored in Zambian local time) into real start and end times for one day, skipping past times and live bookings. The API only accepts bookings at one of these exact times. |
+
+## Assessment and file access (007_assessment_and_file_access.sql)
+
+| Name | Kind | What it does |
+| --- | --- | --- |
+| `file_access_requests` + `file_access_requests_guard` | table + trigger | A practitioner asks from an open booking with the patient, with a reason. One pending request per booking. A request is decided once (approved, which must point at the consent it created, or declined) and is never deleted. |
+| `consents_guard` (replaced) | trigger | As before, **plus**: a consent can only be created while the practitioner has a pending request from this patient, so it can only come from approving that request. |
+| `triage_assessments` | table | One WHO ETAT triage per encounter: each sign as yes/no, plus AVPU. |
+| `triage_calculate()` | trigger | Works out `category`, `emergency_signs` and `priority_signs` from the signs and the child's age every time the row is written. It refuses patients aged `etat_max_age_years()` (15) or more. |
+| `encounter_children_guard()` (replaced) | trigger | Vitals, triage and diagnoses: locked once the encounter is signed **and** writable only while the author still has the patient's authorisation. |
+| `is_active_admin(id)` | function | Used to let administrators share any file. |
+| `file_shares` + `file_shares_guard` | table + trigger | Share links. Only the SHA-256 of the token is stored. Created by the patient or guardian (by their own request or for a referral) or by an administrator (any reason). Always expires (90 days at most) and has a view limit. Only views and revoking change a row; never deleted. |
+| `assessment_modules` | table | SmartCare-style modules and their fields as data. |
+| `vitals` (added columns) | columns | MUAC, head and abdominal circumference, pain score (0–10), who recorded it. |
+| `encounters` (added columns) | columns | `module_code`, `histories` (incl. Obs & Gynae, paediatric), `module_data`, `investigations`, `medications`, `referral`. |
 
 ## How the migration runner works (migrate.js)
 

@@ -16,7 +16,10 @@ src/
 │   ├── errors.js        HttpError, shortcuts and the error handler
 │   ├── crypto.js        AES-256-GCM encryption for NRC numbers
 │   ├── audit.js         audit log, notifications, transactions
-│   └── patients.js      which patients a user may act for (self + guardianships)
+│   ├── patients.js      which patients a user may act for (self + guardianships)
+│   ├── patientFile.js   builds the whole patient file (used by patient, practitioner, admin, share links)
+│   ├── modules.js       assessment modules: fit the patient? validate the module's fields
+│   └── shares.js        share links: one-time token, only its hash stored
 └── routes/              one file per area of the API
     ├── auth.js          sign-up, sign-in, my account, notifications
     ├── reference.js     cadres, equipment checklists, pledge texts (public)
@@ -24,7 +27,11 @@ src/
     ├── verification.js  verifier review queue and decisions
     ├── search.js        public search, public profile, free time slots
     ├── bookings.js      book, confirm, check in/out, no-show, cancel
-    ├── consents.js      give, list and withdraw access to a patient file
+    ├── consents.js      list and withdraw access to a patient file
+    ├── encounters.js    the standard assessment: histories, vitals, ETAT triage, exam, diagnosis, plan, sign
+    ├── patientFiles.js  an authorised practitioner reads or updates a patient's file
+    ├── myFile.js        the patient's own file: view, export, access log, requests, sharing
+    ├── shared.js        public: open a share link
     └── admin.js         staff accounts, suspensions, audit log
 ```
 
@@ -68,8 +75,10 @@ res.json({...})      or      throw badRequest(...)
 | `practitioner` | `/api/practitioner/*` |
 | `verifier`, `admin` | `/api/verification/*` |
 | `admin` | `/api/admin/*` |
-| `patient` (or guardian) | `/api/bookings` (book, list, cancel), `/api/consents` (give, list, withdraw) |
-| `practitioner` (bookings) | `/api/bookings` (list, confirm, check in/out, no-show, cancel), `GET /api/consents` |
+| `patient` (or guardian) | `/api/bookings` (book, list, cancel), `/api/my-file/*` (file, export, access log, approve requests, share), `/api/consents` (list, withdraw) |
+| `practitioner` (clinical) | `/api/bookings` (list, confirm, check in/out, no-show, cancel, request access), `/api/encounters/*` and `/api/patients/:id/file` (only with the patient's authorisation), `GET /api/consents` |
+| `admin` (files) | `/api/admin/patients/*`: any file, share with anyone (audited, patient notified) |
+| anyone with a link | `GET /api/shared/:token` |
 
 ## Adding a new area (for example encounters)
 

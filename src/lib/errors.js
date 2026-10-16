@@ -30,7 +30,10 @@ const UNIQUE_MESSAGES = {
     practitioner_equipment_practitioner_id_item_id_key: 'This equipment item is already on your list.',
     reviews_booking_id_key: 'This visit has already been rated.',
     consents_one_ongoing: 'You have already given this practitioner ongoing access.',
-    consents_one_per_booking: 'Access for this visit has already been given.'
+    consents_one_per_booking: 'Access for this visit has already been given.',
+    file_access_requests_one_pending: 'You already have a request waiting for the patient.',
+    encounters_booking_id_key: 'An assessment has already been started for this booking.',
+    diagnoses_one_primary: 'This encounter already has a primary diagnosis.'
 };
 
 // Translate a PostgreSQL error into an HttpError, or return null if it is not a known kind.

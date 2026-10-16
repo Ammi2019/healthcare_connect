@@ -1,0 +1,71 @@
+// Builds the patient file: who the patient is, their standing history, and every visit
+// (encounter) with its vitals, triage, diagnoses and amendments.
+// Used by the patient (their own file), the practitioner they authorised, administrators,
+// and share links, so all of them see the same record.
+const pool = require('../../db/pool');
+const { notFound } = require('./errors');
+
+/**
+ * @param {string} patientId
+ * @param {object} [opts]
+ * @param {string} [opts.draftsBy] practitioner id whose UNSIGNED encounters should be included
+ *                                 (a practitioner sees their own drafts; everyone else sees signed visits only)
+ * @returns {Promise<object>} { patient, standing_history, encounters: [...] }
+ */
+async function buildPatientFile(patientId, { draftsBy = null } = {}) {
+    const { rows: [patient] } = await pool.query(
+        `SELECT p.id, p.full_name, p.date_of_birth, p.sex, p.phone, p.address_text, p.home_landmarks,
+                p.next_of_kin_name, p.next_of_kin_phone, p.created_at,
+                date_part('year', age(p.date_of_birth))::int AS age_years
+         FROM patients p WHERE p.id = $1`, [patientId]);
+    if (!patient) throw notFound('Patient not found.');
+
+    const { rows: [standing] } = await pool.query(
+        `SELECT id, allergies, chronic_conditions, current_medicines, past_medical, past_surgical, obstetric_history,
+                family_history, social_history, immunisations, updated_at
+         FROM patient_files WHERE patient_id = $1`, [patientId]);
+
+    const { rows: encounters } = await pool.query(
+        `SELECT e.id, e.booking_id, e.encounter_at, e.module_code, m.name AS module_name,
+                e.practitioner_id, pp.full_name AS practitioner_name, c.name AS cadre_name,
+                e.presenting_complaint, e.history_of_complaint, e.systems_review, e.histories, e.examination,
+                e.module_data, e.assessment_notes, e.investigations, e.medications, e.plan, e.referral,
+                e.follow_up_on, e.signed_at
+         FROM encounters e
+         JOIN patient_files f ON f.id = e.patient_file_id
+         JOIN assessment_modules m ON m.code = e.module_code
+         JOIN practitioner_profiles pp ON pp.user_id = e.practitioner_id
+         JOIN cadres c ON c.code = pp.cadre_code
+         WHERE f.patient_id = $1 AND (e.signed_at IS NOT NULL OR e.practitioner_id = $2)
+         ORDER BY e.encounter_at DESC`, [patientId, draftsBy]);
+
+    const ids = encounters.map(e => e.id);
+    if (ids.length) {
+        const by = async (sql) => {
+            const { rows } = await pool.query(sql, [ids]);
+            const map = {};
+            for (const r of rows) (map[r.encounter_id] = map[r.encounter_id] || []).push(r);
+            return map;
+        };
+        const vitals = await by('SELECT * FROM vitals WHERE encounter_id = ANY($1::uuid[]) ORDER BY recorded_at');
+        const triage = await by(`SELECT encounter_id, scale, category, emergency_signs, priority_signs, avpu, notes, recorded_at
+                                 FROM triage_assessments WHERE encounter_id = ANY($1::uuid[])`);
+        const dx = await by(`SELECT d.encounter_id, d.id, d.icd11_code, d.icd11_title, d.icd10_code, d.icd10_title, d.certainty,
+                                    d.is_primary, d.notes, s.stg_edition, s.stg_section, s.stg_page
+                             FROM diagnoses d LEFT JOIN stg_links s ON s.id = d.stg_link_id
+                             WHERE d.encounter_id = ANY($1::uuid[]) ORDER BY d.is_primary DESC, d.id`);
+        const amend = await by(`SELECT a.encounter_id, a.id, a.field, a.new_value, a.reason, a.created_at, u.role AS author_role
+                                FROM encounter_amendments a JOIN users u ON u.id = a.author_id
+                                WHERE a.encounter_id = ANY($1::uuid[]) ORDER BY a.created_at`);
+        for (const e of encounters) {
+            e.vitals = (vitals[e.id] || []).map(({ encounter_id, ...v }) => v);
+            e.triage = triage[e.id] ? (({ encounter_id, ...t }) => t)(triage[e.id][0]) : null;
+            e.diagnoses = (dx[e.id] || []).map(({ encounter_id, ...d }) => d);
+            e.amendments = (amend[e.id] || []).map(({ encounter_id, ...a }) => a);
+            e.status = e.signed_at ? 'signed' : 'draft';
+        }
+    }
+    return { patient, standing_history: standing || null, encounters, generated_at: new Date().toISOString() };
+}
+
+module.exports = { buildPatientFile };

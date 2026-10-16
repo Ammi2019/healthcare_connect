@@ -109,7 +109,14 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | Bookings | `POST /api/bookings`, `GET /api/bookings?status=&when=upcoming\|past`, `GET /api/bookings/:id` | patient (or guardian), practitioner |
 | Visit steps | `POST /api/bookings/:id/confirm`, `/check-in`, `/check-out`, `/no-show` | practitioner |
 | Cancel | `POST /api/bookings/:id/cancel` `{ reason }` | patient or practitioner |
-| Consent | `GET /api/consents`, `POST /api/consents` `{ practitioner_id, scope, booking_id? }`, `POST /api/consents/:id/withdraw` | patient (or guardian); practitioners can list |
+| Ask for the file | `POST /api/bookings/:id/request-access` `{ reason, scope? }` | practitioner |
+| Consent | `GET /api/consents`, `POST /api/consents/:id/withdraw` | patient (or guardian); practitioners can list |
+| My file (patient holds it) | `GET /api/my-file`, `/export`, `/access-log`; `GET /api/my-file/requests`, `POST …/requests/:id/approve` `{ scope? }`, `…/decline`; `GET` / `POST /api/my-file/shares`, `POST …/shares/:id/revoke` (add `?patient_id=` to act for a dependant) | patient (or guardian) |
+| Assessment | `POST /api/encounters` `{ booking_id, module_code }`, `GET` / `PUT /api/encounters/:id`, `POST …/vitals`, `PUT …/triage`, `POST` / `DELETE …/diagnoses`, `POST …/sign`, `POST …/amendments` | practitioner (authorised by the patient) |
+| Patient file | `GET` / `PUT /api/patients/:patientId/file` | practitioner (authorised by the patient) |
+| Reference | `GET /api/reference/assessment-modules`, `GET /api/reference/triage` | anyone |
+| Admin files | `GET /api/admin/patients?q=`, `GET /api/admin/patients/:id/file`, `GET` / `POST /api/admin/patients/:id/shares`, `POST /api/admin/shares/:id/revoke` | admin |
+| Share link | `GET /api/shared/:token` | anyone holding the link |
 | Admin | `POST /api/admin/staff`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit` | admin |
 
 ### How the API protects data
@@ -123,11 +130,36 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 
 ### Still to build
 
-Patient file and encounters (ICD-10/ICD-11 diagnoses), chat, live location, SOS, payments, ratings and complaints. The database for all of these is ready.
+Chat, live location, SOS, payments, ratings and complaints (the database for these is ready); adding dependants (children) through the API; a printable (PDF) copy of the patient file.
+
+### Who can see a patient's file
+
+| Who | How |
+| --- | --- |
+| The patient (or guardian) | Always. They can read it, download it, see every opening in their access log, and share it with a link. |
+| A practitioner | Only after asking. From an open booking the practitioner sends a request with a reason; the patient approves (for that visit, or ongoing) or declines. The patient can withdraw access at any time. |
+| An administrator | Any file, no reason needed, and can share it with anyone (owner's decision). Every view and share is in the audit log and the patient is notified. |
+| Someone outside the platform | Only with a share link, which always has an expiry date (up to 90 days) and a view limit. |
+
+### The standard assessment
+
+The assessment follows the order of an OPD Medical Encounter in **SmartCare Pro**, Zambia's national electronic health record:
+
+1. reason for the encounter
+2. complaints and histories (with Obs & Gynae for women and paediatric history for children)
+3. vitals and anthropometry (including MUAC and head circumference) and a pain score
+4. **WHO ETAT triage** for children
+5. examination by system
+6. the module's own fields
+7. diagnosis with ICD-11 or ICD-10 codes, linked to the Zambia treatment guidelines
+8. investigations, medicines, the plan, referral and follow-up
+9. signing
+
+Modules: OPD, Under Five, Antenatal, Family Planning and TB Screening. Their fields are data in `assessment_modules` (`db/seeds/002_assessment_modules.sql`), so more modules can be added without code. A record cannot be signed until it is complete, and children cannot be signed off without triage. The triage category is calculated by the database from the signs, never typed in.
 
 ### How a booking works
 
-1. The patient picks a free time from `GET /api/practitioners/:id/slots` and sends `POST /api/bookings`. A home visit needs a pinned location inside the practitioner's service area. The patient can share their file for that visit (`share_file: "single_visit"`) or ongoing.
+1. The patient picks a free time from `GET /api/practitioners/:id/slots` and sends `POST /api/bookings`. A home visit needs a pinned location inside the practitioner's service area. Booking does not open the patient's file: the practitioner asks separately and the patient decides.
 2. The practitioner sees the request with the patient's name, age and **distance only**, then confirms or declines.
 3. Once confirmed, both sides see each other's phone number, and the practitioner sees the exact pin and landmarks. These stop being shown once the visit is closed.
 4. The practitioner checks in (from 30 minutes before the start, with GPS for home visits) and checks out at the end. A no-show can be recorded from 15 minutes after the start.
@@ -156,7 +188,10 @@ These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/t
 - A **signed encounter** (and its vitals, diagnoses and attachments) can never be edited or deleted. Corrections go in `encounter_amendments`, which are also permanent.
 - A practitioner cannot have two **overlapping bookings**. A home visit needs a pinned location.
 - A booking follows a fixed path: requested → confirmed → in progress → completed, or cancelled / no-show. A visit can only start with a check-in and end with a check-out, a cancellation needs a reason, and closed bookings can't be reopened, changed or deleted (`006_booking_rules.sql`).
-- **Consent** can only be given by the patient or their guardian, only to an approved practitioner, and can only be withdrawn, never edited or deleted.
+- **Consent** can only be created by the patient or their guardian **approving a practitioner's request**, only for an approved practitioner, and can only be withdrawn, never edited or deleted. A decided request can't be changed (`007_assessment_and_file_access.sql`).
+- **Triage** (WHO ETAT): emergency if any emergency sign (shock needs cold hands, capillary refill over 3 s and a weak, fast pulse; severe dehydration needs diarrhoea plus two of its three signs; AVPU P or U is coma), otherwise priority if any priority sign (including a baby under 2 months, from the date of birth), otherwise non-urgent. It only applies to children under 15.
+- Vitals, triage and diagnoses can only be written by a practitioner who still has the patient's authorisation, and freeze when the encounter is signed.
+- **Share links** store only a hash of the token, always expire, have a view limit, and can only be revoked, never edited or deleted. Patients can share by their own request or for a referral; administrators can use any reason.
 - Diagnoses carry **ICD-11 and ICD-10** codes and can link to the **Zambia Standard Treatment Guidelines** through `stg_links`.
 - **Live location** keeps only the last position, and `purge_finished_location_shares()` deletes it after the visit. Only check-in and check-out points are kept on the booking.
 - Ratings only after a **completed** visit. The **audit log** cannot be edited or deleted.
@@ -166,5 +201,8 @@ These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/t
 
 - **HPCZ pledge is a draft.** HPCZ's Code of Ethics is not online. Get it from HPCZ, replace the wording in a new seed or migration and set its status to `active`. Until then, doctors, clinical officers and physiotherapists cannot be approved (by design).
 - **Cadre list and equipment checklist are drafts** for the clinical review panel.
+- **Assessment modules and triage are drafts.** The clinical review panel should check every module's fields against current Ministry of Health guidelines and SmartCare Pro forms (then set `clinically_reviewed = true`), and confirm the ETAT signs and the under-15 age limit.
+- **No adult triage scale yet.** ETAT is for children. Choose an adult scale (for example SATS) before adult emergency use.
+- **Administrator access is unrestricted by design.** Before launch, check this against the Data Protection Act 2021 and NMCZ/HPCZ confidentiality rules with a lawyer; the audit log and patient notifications are the safeguards.
 - **`stg_links` is empty.** The clinical team needs to map common diagnoses to sections of the Zambia STG.
 - Location search uses PostgreSQL's built-in `earthdistance`. PostGIS can be added later if more advanced map features are needed.

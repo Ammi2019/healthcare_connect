@@ -41,6 +41,10 @@ function createApp() {
     app.use('/api/admin', require('./routes/admin'));
     app.use('/api/bookings', require('./routes/bookings'));
     app.use('/api/consents', require('./routes/consents'));
+    app.use('/api/encounters', require('./routes/encounters'));
+    app.use('/api/patients', require('./routes/patientFiles'));
+    app.use('/api/my-file', require('./routes/myFile'));
+    app.use('/api/shared', require('./routes/shared'));
 
     app.use((req, res, next) => next(notFound('No such endpoint.')));
     app.use(errorHandler);

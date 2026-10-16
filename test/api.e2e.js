@@ -274,7 +274,7 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
         });
 
         await step('patient books a home visit; the slot is taken and the nurse is notified', async () => {
-            let r = await call('POST', '/bookings', { token: S.patient, json: { practitioner_id: S.nurseId, type: 'home', reason: 'Wound dressing after surgery', starts_at: S.at('08:00'), visit_latitude: -13.6402, visit_longitude: 32.6518, visit_landmarks: 'Blue gate opposite the market', share_file: 'single_visit' } });
+            let r = await call('POST', '/bookings', { token: S.patient, json: { practitioner_id: S.nurseId, type: 'home', reason: 'Wound dressing after surgery', starts_at: S.at('08:00'), visit_latitude: -13.6402, visit_longitude: 32.6518, visit_landmarks: 'Blue gate opposite the market' } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data));
             const b = r.data.booking; S.booking = b.id;
             assert.strictEqual(b.status, 'requested'); assert.strictEqual(Number(b.fee), 150);
@@ -310,29 +310,224 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual(r.data.booking.practitioner.phone, '+260971000001');
         });
 
-        await step('consent: ongoing access opens the file, withdrawing closes it', async () => {
+        await step('file access only by request: nurse asks, patient declines or approves', async () => {
             const { rows: [pt] } = await pool.query(`SELECT p.id FROM patients p JOIN users u ON u.id = p.user_id WHERE u.email = 'grace@test.zm'`);
             S.patientId = pt.id;
             let r = await call('GET', '/consents', { token: S.patient });
-            assert.strictEqual(r.data.consents.length, 1); assert.strictEqual(r.data.consents[0].scope, 'single_visit');
-            r = await call('POST', '/consents', { token: S.patient, json: { practitioner_id: S.nurseId, scope: 'ongoing' } });
-            assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.consent = r.data.consent.id;
-            assert.strictEqual(r.data.consent.file_open_now, true);
-            r = await call('POST', '/consents', { token: S.patient, json: { practitioner_id: S.nurseId, scope: 'ongoing' } });
-            assert.strictEqual(r.status, 409, 'one ongoing consent at a time');
+            assert.strictEqual(r.data.consents.length, 0, 'booking alone gives no access');
+            assert.strictEqual((await call('GET', `/patients/${S.patientId}/file`, { token: S.nurse })).status, 403);
+            assert.strictEqual((await call('POST', '/encounters', { token: S.nurse, json: { booking_id: S.booking } })).status, 403);
+            assert.strictEqual((await call('POST', '/consents', { token: S.patient, json: { practitioner_id: S.nurseId, scope: 'ongoing' } })).status, 404, 'no self-service consent endpoint');
+            r = await call('POST', `/bookings/${S.booking}/request-access`, { token: S.nurse, json: { reason: 'x' } });
+            assert.strictEqual(r.status, 400, 'a reason is needed');
+            r = await call('POST', `/bookings/${S.booking}/request-access`, { token: S.nurse, json: { reason: 'To review your surgical history before dressing the wound', scope: 'ongoing' } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data));
+            r = await call('POST', `/bookings/${S.booking}/request-access`, { token: S.nurse, json: { reason: 'Asking twice for the file' } });
+            assert.strictEqual(r.status, 409, 'one pending request at a time');
+            assert.strictEqual((await call('POST', `/bookings/${S.booking}/request-access`, { token: S.patient, json: { reason: 'Patient trying' } })).status, 403);
+            r = await call('GET', '/auth/notifications', { token: S.patient });
+            assert.ok(r.data.notifications.some(n => /asks to open your patient file/.test(n.title)));
+            r = await call('GET', '/my-file/requests', { token: S.patient });
+            assert.strictEqual(r.data.requests[0].status, 'pending');
+            r = await call('POST', `/my-file/requests/${r.data.requests[0].id}/decline`, { token: S.patient });
+            assert.strictEqual(r.status, 200);
+            assert.strictEqual((await call('GET', `/patients/${S.patientId}/file`, { token: S.nurse })).status, 403, 'declined: still no access');
+            await call('POST', `/bookings/${S.booking}/request-access`, { token: S.nurse, json: { reason: 'Need your history to assess the wound', scope: 'ongoing' } });
+            r = await call('GET', '/my-file/requests', { token: S.patient });
+            const pending = r.data.requests.find(x => x.status === 'pending');
+            r = await call('POST', `/my-file/requests/${pending.id}/approve`, { token: S.patient, json: { scope: 'ongoing' } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            assert.strictEqual((await call('POST', `/my-file/requests/${pending.id}/approve`, { token: S.patient })).status, 409);
+            r = await call('GET', `/patients/${S.patientId}/file`, { token: S.nurse });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
             r = await call('GET', `/bookings/${S.booking}`, { token: S.nurse });
             assert.strictEqual(r.data.booking.file_access, true);
-            r = await call('POST', '/consents', { token: S.nurse, json: { practitioner_id: S.nurseId, scope: 'ongoing' } });
-            assert.strictEqual(r.status, 403, 'a practitioner cannot consent for a patient');
-            r = await call('POST', `/consents/${S.consent}/withdraw`, { token: S.patient });
+            r = await call('POST', `/bookings/${S.booking}/request-access`, { token: S.nurse, json: { reason: 'Asking again for the file' } });
+            assert.strictEqual(r.status, 409, 'already has access');
+            await assert.rejects(pool.query(`INSERT INTO consents (patient_id, practitioner_id, scope, granted_by)
+                SELECT p.id, $1, 'ongoing', p.user_id FROM patients p WHERE p.id = $2`, [S.nurseId, S.patientId]), /must first request access/);
+        });
+
+        await step('standard OPD assessment (SmartCare-style): sections checked, incomplete record cannot be signed', async () => {
+            let r = await call('GET', '/reference/assessment-modules');
+            assert.deepStrictEqual(r.data.modules.map(m => m.code), ['opd', 'under_five', 'antenatal', 'family_planning', 'tb_screening']);
+            r = await call('POST', '/encounters', { token: S.nurse, json: { booking_id: S.booking, module_code: 'under_five' } });
+            assert.strictEqual(r.status, 409, 'Under Five does not fit an adult');
+            r = await call('POST', '/encounters', { token: S.nurse, json: { booking_id: S.booking } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.enc = r.data.encounter_id;
+            assert.strictEqual(r.data.triage_required, false);
+            assert.strictEqual((await call('POST', '/encounters', { token: S.nurse, json: { booking_id: S.booking } })).status, 409, 'one assessment per booking');
+            const E = `/encounters/${S.enc}`;
+            r = await call('PUT', E, { token: S.nurse, json: { examination: { lungs: { status: 'normal' } } } });
+            assert.strictEqual(r.status, 400, 'unknown examination system');
+            r = await call('PUT', E, { token: S.nurse, json: { examination: { skin: { status: 'abnormal' } } } });
+            assert.strictEqual(r.status, 400, 'abnormal findings must be described');
+            r = await call('PUT', E, { token: S.nurse, json: {
+                presenting_complaint: 'Painful, discharging abdominal wound for 3 days',
+                history_of_complaint: 'Caesarean section 10 days ago; wound red and discharging since day 7.',
+                histories: { past_surgical: 'Caesarean section, Chipata Central Hospital', allergies: 'None known', obs_gynae: { gravida: '2', para: '2' } },
+                examination: { general: { status: 'normal' }, abdomen: { status: 'abnormal', findings: '4 cm erythema around incision, purulent discharge' } },
+                assessment_notes: 'Superficial surgical site infection' } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            r = await call('POST', `${E}/sign`, { token: S.nurse });
+            assert.strictEqual(r.status, 400);
+            for (const k of ['vitals', 'diagnoses', 'plan']) assert.ok(r.data.details[k], k + ' missing');
+            r = await call('POST', `${E}/vitals`, { token: S.nurse, json: { systolic_mmhg: 80, diastolic_mmhg: 90 } });
+            assert.strictEqual(r.status, 400, 'diastolic above systolic');
+            r = await call('POST', `${E}/vitals`, { token: S.nurse, json: { temperature_c: 37.9, pulse_bpm: 96, systolic_mmhg: 118, diastolic_mmhg: 76, resp_rate: 18, spo2_pct: 98, weight_kg: 64, height_cm: 160, muac_cm: 27, pain_score: 6 } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data));
+            assert.strictEqual(Number(r.data.vitals.bmi), 25);
+            r = await call('PUT', `${E}/triage`, { token: S.nurse, json: { avpu: 'A' } });
+            assert.strictEqual(r.status, 409, 'ETAT is for children'); assert.match(r.data.error, /children/);
+            r = await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { notes: 'no code' } });
+            assert.strictEqual(r.status, 400);
+            r = await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { icd10_code: 't81.4', icd10_title: 'Infection following a procedure', certainty: 'confirmed', is_primary: true } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data)); assert.strictEqual(r.data.diagnosis.icd10_code, 'T81.4');
+            r = await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { icd10_code: 'L03.3', icd10_title: 'Cellulitis of trunk', certainty: 'differential', is_primary: true } });
+            assert.strictEqual(r.status, 409, 'only one primary diagnosis');
+            r = await call('PUT', E, { token: S.nurse, json: {
+                plan: 'Clean and dress daily; oral antibiotics; review in 3 days',
+                medications: [{ drug: 'Flucloxacillin', dose: '500 mg', route: 'oral', frequency: 'QID', duration: '5 days' }],
+                investigations: [{ test: 'Wound swab for culture', status: 'requested' }],
+                follow_up_on: inYear(1) } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            r = await call('POST', `${E}/sign`, { token: S.nurse });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            assert.strictEqual((await call('PUT', E, { token: S.nurse, json: { plan: 'changed' } })).status, 409, 'signed record is locked');
+            assert.strictEqual((await call('POST', `${E}/vitals`, { token: S.nurse, json: { pulse_bpm: 80 } })).status, 409);
+            await assert.rejects(pool.query(`UPDATE encounters SET plan = 'x' WHERE id = $1`, [S.enc]), /signed/);
+            r = await call('POST', `${E}/amendments`, { token: S.nurse, json: { field: 'plan', new_value: 'Review in 2 days', reason: 'Clinic closed on day 3' } });
+            assert.strictEqual(r.status, 201);
+        });
+
+        await step('child: WHO ETAT triage worked out by the database; Under Five module; guardian decides access', async () => {
+            const { rows: [child] } = await pool.query(
+                `INSERT INTO patients (full_name, date_of_birth, sex, created_by) SELECT 'Chanda Tembo', current_date - interval '2 years', 'male', p.user_id
+                 FROM patients p WHERE p.id = $1 RETURNING id`, [S.patientId]);
+            S.childId = child.id;
+            await pool.query(`INSERT INTO patient_files (patient_id) VALUES ($1)`, [child.id]);
+            await pool.query(`INSERT INTO patient_guardians (patient_id, user_id, relationship) SELECT $1, user_id, 'mother' FROM patients WHERE id = $2`, [child.id, S.patientId]);
+            let r = await call('POST', '/bookings', { token: S.patient, json: { practitioner_id: S.nurseId, type: 'clinic', starts_at: S.at('10:30'), reason: 'Fever and cough', patient_id: child.id } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data)); const booking = r.data.booking.id;
+            await call('POST', `/bookings/${booking}/confirm`, { token: S.nurse });
+            await call('POST', `/bookings/${booking}/request-access`, { token: S.nurse, json: { reason: 'Child health visit, need immunisation history' } });
+            r = await call('GET', `/my-file/requests?patient_id=${child.id}`, { token: S.patient });
+            r = await call('POST', `/my-file/requests/${r.data.requests[0].id}/approve?patient_id=${child.id}`, { token: S.patient, json: { scope: 'ongoing' } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            r = await call('POST', '/encounters', { token: S.nurse, json: { booking_id: booking, module_code: 'antenatal' } });
+            assert.strictEqual(r.status, 409, 'Antenatal does not fit a boy');
+            r = await call('POST', '/encounters', { token: S.nurse, json: { booking_id: booking, module_code: 'under_five' } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data)); assert.strictEqual(r.data.triage_required, true);
+            const E = `/encounters/${r.data.encounter_id}`;
+            r = await call('PUT', `${E}/triage`, { token: S.nurse, json: { avpu: 'A', very_hot: true, cold_hands: true, capillary_refill_over_3s: true } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            assert.strictEqual(r.data.triage.category, 'priority', 'shock needs all three signs');
+            assert.deepStrictEqual(r.data.triage.priority_signs, ['Very hot']);
+            r = await call('PUT', `${E}/triage`, { token: S.nurse, json: { avpu: 'A', very_hot: true, cold_hands: true, capillary_refill_over_3s: true, weak_fast_pulse: true, diarrhoea: true, sunken_eyes: true } });
+            assert.strictEqual(r.data.triage.category, 'emergency');
+            assert.deepStrictEqual(r.data.triage.emergency_signs, ['Shock (cold hands, capillary refill > 3 s, weak fast pulse)'], 'one dehydration sign is not severe dehydration');
+            assert.match(r.data.advice, /EMERGENCY/);
+            r = await call('PUT', `${E}/triage`, { token: S.nurse, json: { avpu: 'V', diarrhoea: true, sunken_eyes: true, very_slow_skin_pinch: true } });
+            assert.strictEqual(r.data.triage.category, 'emergency');
+            assert.ok(r.data.triage.emergency_signs[0].startsWith('Severe dehydration'));
+            assert.ok(r.data.triage.priority_signs.includes('Lethargic (responds to voice only)'));
+            const encId = E.split('/')[2];
+            await pool.query(`UPDATE triage_assessments SET category = 'non_urgent' WHERE encounter_id = $1`, [encId]);
+            const { rows: [tri] } = await pool.query('SELECT category FROM triage_assessments WHERE encounter_id = $1', [encId]);
+            assert.strictEqual(tri.category, 'emergency', 'a typed-in category is recalculated from the signs');
+            r = await call('PUT', E, { token: S.nurse, json: { module_data: { growth_trend: 'up', weight_for_age: 'low' } } });
+            assert.strictEqual(r.status, 400);
+            assert.ok(r.data.details['module_data.growth_trend'] && r.data.details['module_data.weight_for_age']);
+            r = await call('PUT', E, { token: S.nurse, json: {
+                presenting_complaint: 'Fever and diarrhoea for 2 days',
+                histories: { paediatric: { immunisation_history: 'Up to date per under-five card' } },
+                examination: { general: { status: 'abnormal', findings: 'Sunken eyes, skin pinch very slow' } },
+                module_data: { growth_trend: 'static', muac_band: 'yellow' },
+                plan: 'Plan C rehydration, refer urgently', referral: { to_facility: 'Chipata Central Hospital', reason: 'Severe dehydration', urgency: 'emergency' } } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            await call('POST', `${E}/vitals`, { token: S.nurse, json: { temperature_c: 38.6, pulse_bpm: 150, weight_kg: 11.2, muac_cm: 12.1, head_circumference_cm: 48 } });
+            await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { icd10_code: 'E86', icd10_title: 'Volume depletion', is_primary: true } });
+            r = await call('POST', `${E}/sign`, { token: S.nurse });
+            assert.strictEqual(r.status, 400);
+            assert.ok(r.data.details['module_data.immunisations_up_to_date'], 'required module field');
+            await call('PUT', E, { token: S.nurse, json: { module_data: { growth_trend: 'static', muac_band: 'yellow', immunisations_up_to_date: true } } });
+            r = await call('POST', `${E}/sign`, { token: S.nurse });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            assert.strictEqual((await call('PUT', `${E}/triage`, { token: S.nurse, json: { avpu: 'A' } })).status, 409, 'triage locked after signing');
+        });
+
+        await step('the patient holds the file: view, export and see who opened it', async () => {
+            let r = await call('GET', '/my-file', { token: S.patient });
             assert.strictEqual(r.status, 200);
-            r = await call('POST', `/consents/${S.consent}/withdraw`, { token: S.patient });
-            assert.strictEqual(r.status, 409);
-            const { rows: [a] } = await pool.query('SELECT can_access_patient_file($1, $2) AS ok', [S.nurseId, S.patientId]);
-            const { rows: [w] } = await pool.query(`SELECT now() BETWEEN starts_at - interval '1 day' AND ends_at + interval '1 day' AS inside FROM bookings WHERE id = $1`, [S.booking]);
-            assert.strictEqual(a.ok, w.inside, 'after withdrawal only the single-visit window can give access');
-            await assert.rejects(pool.query('DELETE FROM consents WHERE id = $1', [S.consent]), /kept as history/);
-            await assert.rejects(pool.query(`UPDATE consents SET withdrawn_at = NULL WHERE id = $1`, [S.consent]), /already withdrawn/);
+            assert.strictEqual(r.data.file.encounters.length, 1);
+            const enc = r.data.file.encounters[0];
+            assert.strictEqual(enc.module_name, 'Medical Encounter (OPD)');
+            assert.strictEqual(enc.diagnoses[0].icd10_code, 'T81.4');
+            assert.strictEqual(enc.amendments.length, 1);
+            assert.strictEqual(r.data.file.standing_history.allergies, null);
+            const res = await fetch(base + '/my-file/export', { headers: { Authorization: 'Bearer ' + S.patient } });
+            assert.match(res.headers.get('content-disposition'), /attachment; filename="patient-file-/);
+            r = await call('GET', `/my-file?patient_id=${S.childId}`, { token: S.patient });
+            assert.strictEqual(r.data.file.encounters[0].triage.category, 'emergency', 'guardian sees the child\'s file');
+            r = await call('GET', '/my-file/access-log', { token: S.patient });
+            const seen = r.data.entries.map(e => `${e.action}:${e.by_name}`);
+            assert.ok(seen.includes('file.view:Mary Banda'), JSON.stringify(seen));
+            assert.ok(seen.includes('consent.grant:You') && seen.includes('encounter.sign:Mary Banda'));
+        });
+
+        await step('patient shares the file: limited views, revocable, and told when it is opened', async () => {
+            let r = await call('POST', '/my-file/shares', { token: S.patient, json: { recipient_name: 'Dr Phiri', recipient_contact: 'phiri@clinic.zm', lawful_basis: 'court_order' } });
+            assert.strictEqual(r.status, 400, 'a patient shares by their own request or a referral');
+            r = await call('POST', '/my-file/shares', { token: S.patient, json: { recipient_name: 'Dr Phiri', recipient_organisation: 'Chipata Central Hospital', recipient_contact: 'phiri@clinic.zm', lawful_basis: 'referral_continuity_of_care', max_views: 2 } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data));
+            const link = r.data.link_path.replace('/api', '');
+            const { rows: [stored] } = await pool.query('SELECT token_hash FROM file_shares WHERE id = $1', [r.data.share.id]);
+            assert.ok(!link.includes(stored.token_hash), 'only the hash is stored');
+            r = await call('GET', link); assert.strictEqual(r.status, 200); assert.strictEqual(r.data.views_left, 1);
+            assert.strictEqual(r.data.file.patient.full_name, 'Grace Tembo');
+            r = await call('GET', link); assert.strictEqual(r.data.views_left, 0);
+            assert.strictEqual((await call('GET', link)).status, 404, 'used up');
+            assert.strictEqual((await call('GET', '/shared/not-a-real-token-not-a-real-token-123456')).status, 404);
+            r = await call('POST', '/my-file/shares', { token: S.patient, json: { recipient_name: 'Insurer', recipient_contact: '0977000000' } });
+            const link2 = r.data.link_path.replace('/api', '');
+            assert.strictEqual((await call('POST', `/my-file/shares/${r.data.share.id}/revoke`, { token: S.patient })).status, 200);
+            assert.strictEqual((await call('GET', link2)).status, 404, 'revoked');
+            r = await call('GET', '/auth/notifications', { token: S.patient });
+            assert.ok(r.data.notifications.some(n => n.title === 'Your shared file was opened'));
+        });
+
+        await step('administrator: opens any file and shares it with anyone; audited and the patient is told', async () => {
+            assert.strictEqual((await call('GET', `/admin/patients/${S.patientId}/file`, { token: S.verifier })).status, 403);
+            let r = await call('GET', '/admin/patients?q=Tembo', { token: S.admin });
+            assert.strictEqual(r.data.patients.length, 2);
+            r = await call('GET', `/admin/patients/${S.patientId}/file`, { token: S.admin });
+            assert.strictEqual(r.status, 200, 'no consent or reason needed');
+            assert.strictEqual(r.data.file.encounters.length, 1);
+            r = await call('POST', `/admin/patients/${S.patientId}/shares`, { token: S.admin, json: { recipient_name: 'Investigating officer', recipient_organisation: 'HPCZ', recipient_contact: 'inspector@hpcz.example', lawful_basis: 'regulator_investigation', expires_in_days: 30, max_views: 5 } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data));
+            const shareId = r.data.share.id, link = r.data.link_path.replace('/api', '');
+            assert.strictEqual((await call('GET', link)).status, 200);
+            r = await call('GET', '/my-file/shares', { token: S.patient });
+            const adminShare = r.data.shares.find(s => s.id === shareId);
+            assert.strictEqual(adminShare.created_by_role, 'admin', 'the patient sees administrator shares');
+            assert.strictEqual((await call('POST', `/my-file/shares/${shareId}/revoke`, { token: S.patient })).status, 404, 'the administrator manages their own links');
+            assert.strictEqual((await call('POST', `/admin/shares/${shareId}/revoke`, { token: S.admin })).status, 200);
+            r = await call('GET', '/auth/notifications', { token: S.patient });
+            for (const title of ['An administrator opened your file', 'An administrator shared your file']) assert.ok(r.data.notifications.some(n => n.title === title), title);
+            r = await call('GET', '/my-file/access-log', { token: S.patient });
+            const seen = r.data.entries.map(e => `${e.action}:${e.by_name}`);
+            for (const x of ['file.view:Administrator', 'share.create:Administrator', 'share.view:Share link']) assert.ok(seen.includes(x), x);
+            await assert.rejects(pool.query('DELETE FROM file_shares'), /permanent/);
+            await assert.rejects(pool.query(`UPDATE file_shares SET recipient_name = 'Someone else'`), /not changed/);
+        });
+
+        await step('withdrawing consent closes the file to the practitioner', async () => {
+            let r = await call('GET', '/consents', { token: S.patient });
+            const ongoing = r.data.consents.find(c => c.scope === 'ongoing' && !c.withdrawn_at && c.patient_id === S.patientId);
+            assert.strictEqual((await call('POST', `/consents/${ongoing.id}/withdraw`, { token: S.patient })).status, 200);
+            assert.strictEqual((await call('POST', `/consents/${ongoing.id}/withdraw`, { token: S.patient })).status, 409);
+            assert.strictEqual((await call('GET', `/patients/${S.patientId}/file`, { token: S.nurse })).status, 403);
+            await assert.rejects(pool.query('DELETE FROM consents WHERE id = $1', [ongoing.id]), /kept as history/);
         });
 
         await step('visit: check-in window, location required, lifecycle enforced by the database', async () => {
