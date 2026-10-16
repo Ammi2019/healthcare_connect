@@ -15,13 +15,16 @@ src/
 │   ├── validate.js      input checking with per-field messages
 │   ├── errors.js        HttpError, shortcuts and the error handler
 │   ├── crypto.js        AES-256-GCM encryption for NRC numbers
-│   └── audit.js         audit log, notifications, transactions
+│   ├── audit.js         audit log, notifications, transactions
+│   └── patients.js      which patients a user may act for (self + guardianships)
 └── routes/              one file per area of the API
     ├── auth.js          sign-up, sign-in, my account, notifications
     ├── reference.js     cadres, equipment checklists, pledge texts (public)
     ├── practitioner.js  a practitioner's own profile, documents, pledge, equipment, availability
     ├── verification.js  verifier review queue and decisions
-    ├── search.js        public search for bookable practitioners
+    ├── search.js        public search, public profile, free time slots
+    ├── bookings.js      book, confirm, check in/out, no-show, cancel
+    ├── consents.js      give, list and withdraw access to a patient file
     └── admin.js         staff accounts, suspensions, audit log
 ```
 
@@ -65,14 +68,17 @@ res.json({...})      or      throw badRequest(...)
 | `practitioner` | `/api/practitioner/*` |
 | `verifier`, `admin` | `/api/verification/*` |
 | `admin` | `/api/admin/*` |
-| `patient` | sign-up and account now; bookings and the patient file come next |
+| `patient` (or guardian) | `/api/bookings` (book, list, cancel), `/api/consents` (give, list, withdraw) |
+| `practitioner` (bookings) | `/api/bookings` (list, confirm, check in/out, no-show, cancel), `GET /api/consents` |
 
-## Adding a new area (for example bookings)
+## Adding a new area (for example encounters)
 
-1. Create `src/routes/bookings.js` with `const router = express.Router();`.
-2. Protect it: `router.use(requireAuth, requireRole('patient', 'practitioner'));`.
+`routes/bookings.js` is a complete example to copy.
+
+1. Create `src/routes/encounters.js` with `const router = express.Router();`.
+2. Protect it: `router.use(requireAuth, requireRole('practitioner'));`.
 3. Write each handler: validate → query → audit → `res.json`.
-4. Register it in `app.js`: `app.use('/api/bookings', require('./routes/bookings'));`.
+4. Register it in `app.js`: `app.use('/api/encounters', require('./routes/encounters'));`.
 5. Add the endpoints to the table in the main README and add steps to `test/api.e2e.js`.
 
 The full endpoint list is in the main [README](../README.md#endpoints). For a guided tour of the code, read [docs/CODE_WALKTHROUGH.md](../docs/CODE_WALKTHROUGH.md).

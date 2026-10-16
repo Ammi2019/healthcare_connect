@@ -9,7 +9,8 @@ db/
 │   ├── 002_practitioners.sql
 │   ├── 003_patients_and_records.sql
 │   ├── 004_engagement.sql
-│   └── 005_rules.sql
+│   ├── 005_rules.sql
+│   └── 006_booking_rules.sql
 ├── seeds/
 │   └── 001_reference_data.sql   cadres, equipment checklist, pledge texts
 ├── tests/
@@ -28,6 +29,7 @@ db/
 | `003_patients_and_records.sql` | `patients`, `patient_guardians`, `patient_files`, `bookings`, `consents`, and the clinical record: `encounters`, `vitals`, `diagnoses` (ICD-11 and ICD-10), `stg_links`, `encounter_attachments`, `encounter_amendments`. |
 | `004_engagement.sql` | `messages` (chat, always tied to a booking), `location_shares`, `safety_contacts`, `sos_alerts`, `payments`, `reviews`, `complaints`. |
 | `005_rules.sql` | The business rules as SQL functions, a view and triggers. See below. |
+| `006_booking_rules.sql` | Booking lifecycle and consent rules, and `practitioner_free_slots`. See below. |
 
 ## The rules (005_rules.sql)
 
@@ -48,6 +50,21 @@ These run inside PostgreSQL, so even a bug in the API cannot get around them.
 | `amendments_append_only` | trigger | Corrections can be added, never edited or deleted. |
 | `expire_lapsed_approvals()` | function | Run hourly by the API: marks expired licences and equipment as `expired`. |
 | `purge_finished_location_shares()` | function | Run hourly by the API: deletes live GPS positions once a visit is over. |
+
+## Booking and consent rules (006_booking_rules.sql)
+
+```
+requested ──► confirmed ──► in_progress ──► completed
+    │             │  └────► no_show
+    └──► cancelled ◄┘
+```
+
+| Name | Kind | What it does |
+| --- | --- | --- |
+| `bookings_lifecycle` | trigger | Allows only the moves above. **Confirmed** needs the practitioner to still be bookable, **in progress** needs a check-in, **completed** needs a check-out, and **cancelled** needs a reason and who cancelled. Completed, cancelled and no-show are final. Patient, practitioner, type and time can never change, and bookings are never deleted. |
+| `consents_guard` | trigger | Only the patient's own account or a registered guardian can give consent, only to an approved practitioner. A single-visit consent must point at an open booking between the same two people. The only change allowed is withdrawing, once. Consents are never deleted. |
+| `consents_one_ongoing`, `consents_one_per_booking` | unique indexes | One live ongoing consent per patient and practitioner, and one live single-visit consent per booking. |
+| `practitioner_free_slots(id, day)` | function | Turns weekly availability (stored in Zambian local time) into real start and end times for one day, skipping past times and live bookings. The API only accepts bookings at one of these exact times. |
 
 ## How the migration runner works (migrate.js)
 

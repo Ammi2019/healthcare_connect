@@ -120,6 +120,8 @@ test('HTTP layer: auth, roles, validation, headers, CORS, rate limit', async t =
     assert.ok(token);
 
     r = await fetch(base + '/auth/me'); assert.strictEqual(r.status, 401);
+    r = await fetch(base + '/bookings'); assert.strictEqual(r.status, 401, 'bookings need sign-in');
+    r = await fetch(base + '/consents'); assert.strictEqual(r.status, 401, 'consents need sign-in');
     r = await fetch(base + '/auth/me', { headers: { Authorization: 'Bearer ' + token } }); assert.strictEqual(r.status, 200);
     r = await fetch(base + '/practitioner/profile', { headers: { Authorization: 'Bearer ' + token } }); assert.strictEqual(r.status, 403, 'patient blocked from practitioner area');
     r = await fetch(base + '/verification/queue', { headers: { Authorization: 'Bearer ' + token } }); assert.strictEqual(r.status, 403);

@@ -39,6 +39,8 @@ function createApp() {
     app.use('/api/practitioners', require('./routes/search'));
     app.use('/api/verification', require('./routes/verification'));
     app.use('/api/admin', require('./routes/admin'));
+    app.use('/api/bookings', require('./routes/bookings'));
+    app.use('/api/consents', require('./routes/consents'));
 
     app.use((req, res, next) => next(notFound('No such endpoint.')));
     app.use(errorHandler);

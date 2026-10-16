@@ -157,6 +157,37 @@ So a licence expiring tomorrow automatically makes the nurse unbookable. Nobody 
 - `GET /api/practitioners/nearby?lat=&lng=&radius_km=` calls the database function `nearby_practitioners`. It returns **bookable practitioners only**, with location rounded to about 1 km and no phone number.
 - `GET /api/practitioners/:id` gives the public profile, weekly availability, average rating and trust badges.
 
+### Step 6 — the patient books a visit (`routes/bookings.js`, `routes/consents.js`)
+
+1. **Pick a time.** `GET /api/practitioners/:id/slots?date=…` calls the database function `practitioner_free_slots`. It turns the nurse's weekly hours (for example Monday 08:00–12:00 in 30-minute slots) into real times, minus past times and anything already booked.
+2. **Book.** `POST /api/bookings` checks, in order:
+   - the input (a home visit needs a pin; the time must include its time zone)
+   - who the booking is for (`lib/patients.js`: yourself, or someone you are a guardian of)
+   - that the nurse is bookable and offers this kind of visit
+   - that the home is inside the nurse's service radius
+   - that the time is exactly one of the free slots
+
+   The booking, optional file-sharing consent, a notification for the nurse and the audit entry are then saved in **one transaction**. If two patients press "book" at the same instant, the database's overlap rule lets only one through.
+3. **What each side sees** (`shape()` in `bookings.js`):
+
+| | Before confirmation | Confirmed / in progress | After the visit |
+| --- | --- | --- | --- |
+| Nurse | patient name, age, sex, **distance only** | + phone, exact pin, landmarks | name, age, sex only |
+| Patient | nurse name and cadre | + nurse phone (and clinic address) | name and cadre only |
+
+4. **The visit.**
+   - **Confirm:** the nurse accepts the request.
+   - **Check-in:** opens 30 minutes before the start; a home visit needs GPS, and the API reports how far the nurse is from the pin.
+   - **Check-out:** closes the visit.
+   - **No-show:** possible from 15 minutes after the start.
+   - **Cancel:** either side, with a reason.
+5. **The database guards every move** (`006_booking_rules.sql`). Even a direct SQL update can't skip check-in, reopen a closed booking, change its time, or delete it.
+
+**Consent** (`routes/consents.js`) is the patient's key to their file:
+- `single_visit` works from a day before the visit to a day after it; `ongoing` works until withdrawn.
+- Withdrawing takes effect immediately. The record is kept, never deleted, and can't be switched back on: the patient gives a new consent instead.
+- The nurse's booking detail shows `file_access: true/false`, worked out by the database function `can_access_patient_file`.
+
 ### The admin (`routes/admin.js`)
 Creates verifier and admin accounts, suspends or reactivates users (a reason is required and recorded), and reads the audit log with filters. An admin cannot change their own account status.
 
@@ -180,7 +211,7 @@ Creates verifier and admin accounts, suspends or reactivates users (a reason is 
 
 ## 8. Where to go next
 
-The database already has tables for: bookings and consent, encounters with ICD-10/ICD-11 diagnoses, chat, live location, SOS, payments, reviews and complaints. To build each one, follow "Adding a new area" in [src/README.md](../src/README.md#adding-a-new-area-for-example-bookings).
+The database already has tables for: encounters with ICD-10/ICD-11 diagnoses, chat, live location, SOS, payments, reviews and complaints. To build each one, follow "Adding a new area" in [src/README.md](../src/README.md#adding-a-new-area-for-example-encounters), using `routes/bookings.js` as the model.
 
 Other documentation:
 - [README.md](../README.md): install, run, endpoints

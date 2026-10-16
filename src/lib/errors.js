@@ -28,7 +28,9 @@ const UNIQUE_MESSAGES = {
     users_email_key: 'That email address is already registered.',
     pledge_signatures_practitioner_id_pledge_version_id_key: 'You have already signed this pledge.',
     practitioner_equipment_practitioner_id_item_id_key: 'This equipment item is already on your list.',
-    reviews_booking_id_key: 'This visit has already been rated.'
+    reviews_booking_id_key: 'This visit has already been rated.',
+    consents_one_ongoing: 'You have already given this practitioner ongoing access.',
+    consents_one_per_booking: 'Access for this visit has already been given.'
 };
 
 // Translate a PostgreSQL error into an HttpError, or return null if it is not a known kind.
@@ -36,7 +38,7 @@ function fromPg(err) {
     if (!err || typeof err.code !== 'string') return null;
     switch (err.code) {
         case '23505': return conflict(UNIQUE_MESSAGES[err.constraint] || 'That record already exists.');
-        case '23P01': return conflict('That time overlaps another booking.');
+        case '23P01': return conflict('That time was just taken by another booking. Please choose another time.');
         case '23503': return badRequest('A linked record does not exist.');
         case '23514': // check_violation, including the rule triggers in 005_rules.sql
         case 'P0001': // RAISE EXCEPTION without a code

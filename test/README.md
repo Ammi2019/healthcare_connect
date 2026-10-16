@@ -49,8 +49,17 @@ The journey, in order:
 13. Public search finds the nurse with an approximate location only
 14. A clinical officer (HPCZ) cannot sign the draft pledge
 15. A patient registers and is kept out of practitioner and verifier areas
-16. Suspension signs the nurse out and removes them from search
-17. A lapsed licence is expired by housekeeping
-18. The audit log recorded the important actions and cannot be altered
+16. Free slots: Monday 08:00–12:00 becomes eight 30-minute times; nothing on Tuesdays; past dates refused
+17. Booking checks: pin required, time zone required, only exact free slots, visit type offered, home inside the 15 km service area, practitioners can't book
+18. A home visit is booked with single-visit consent; the slot disappears, double booking is refused, the nurse is notified
+19. Before confirming, the nurse sees distance only; the patient cannot confirm their own booking
+20. Confirming shares the pin, landmarks and phone numbers
+21. Consent: ongoing access opens the file, a duplicate is refused, withdrawing closes it, and withdrawn consents can't be deleted or switched back on
+22. The visit: too-early check-in and no-show refused, home check-in needs GPS, times can't be changed, no going backwards, check-out completes it, contact details hidden afterwards, closed bookings can't be edited or deleted
+23. Cancelling needs a reason, frees the slot and notifies the other side; the nurse can decline
+24. Strangers and verifiers can't see a booking or book for someone else; the audit log has every step
+25. Suspension signs the nurse out and removes them from search
+26. A lapsed licence is expired by housekeeping
+27. The audit log recorded the important actions and cannot be altered
 
 Each step prints `PASS`. The first failure stops the run and shows which step failed.

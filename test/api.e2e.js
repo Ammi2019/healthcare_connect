@@ -240,6 +240,160 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             r = await call('GET', '/auth/me', { token: S.patient }); assert.strictEqual(r.data.patient.full_name, 'Grace Tembo');
         });
 
+        // ---------- Bookings and consent ----------
+        await step('free slots: weekly availability becomes bookable times', async () => {
+            const { rows: [{ d }] } = await pool.query(`SELECT date_trunc('week', (now() AT TIME ZONE 'Africa/Lusaka')::date + 7)::date::text AS d`);
+            S.monday = d;   // a Monday at least a day ahead
+            S.at = hhmm => `${S.monday}T${hhmm}:00+02:00`;
+            let r = await call('GET', `/practitioners/${S.nurseId}/slots?date=${S.monday}`);
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            assert.deepStrictEqual(r.data.slots.map(s => s.local_time), ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30']);
+            const tuesday = new Date(Date.parse(S.monday) + 864e5).toISOString().slice(0, 10);
+            r = await call('GET', `/practitioners/${S.nurseId}/slots?date=${tuesday}`);
+            assert.strictEqual(r.data.slots.length, 0, 'no availability on Tuesdays');
+            r = await call('GET', `/practitioners/${S.nurseId}/slots?date=2020-01-06`);
+            assert.strictEqual(r.status, 400, 'past dates refused');
+        });
+
+        await step('booking: pin required, only free slots, outside the service area refused', async () => {
+            const base = { practitioner_id: S.nurseId, type: 'home', reason: 'Wound dressing after surgery' };
+            let r = await call('POST', '/bookings', { token: S.patient, json: { ...base, starts_at: S.at('08:00') } });
+            assert.strictEqual(r.status, 400); assert.ok(r.data.details.visit_latitude, 'home visit needs a pin');
+            r = await call('POST', '/bookings', { token: S.patient, json: { ...base, starts_at: `${S.monday}T08:00:00`, visit_latitude: -13.64, visit_longitude: 32.65 } });
+            assert.strictEqual(r.status, 400, 'time zone required');
+            r = await call('POST', '/bookings', { token: S.patient, json: { ...base, starts_at: S.at('08:10'), visit_latitude: -13.64, visit_longitude: 32.65 } });
+            assert.strictEqual(r.status, 409, 'not a slot start');
+            r = await call('POST', '/bookings', { token: S.patient, json: { ...base, type: 'tele', starts_at: S.at('08:00') } });
+            assert.strictEqual(r.status, 409, 'nurse does not offer teleconsultations');
+            r = await call('PUT', '/practitioner/profile', { token: S.nurse, json: { service_radius_km: 15 } });
+            assert.strictEqual(r.status, 200);
+            r = await call('POST', '/bookings', { token: S.patient, json: { ...base, starts_at: S.at('08:00'), visit_latitude: -15.41, visit_longitude: 28.28 } });
+            assert.strictEqual(r.status, 409, 'Lusaka is outside the 15 km Chipata area'); assert.match(r.data.error, /outside/);
+            r = await call('POST', '/bookings', { token: S.nurse, json: { ...base, starts_at: S.at('08:00'), visit_latitude: -13.64, visit_longitude: 32.65 } });
+            assert.strictEqual(r.status, 403, 'practitioners cannot book');
+        });
+
+        await step('patient books a home visit; the slot is taken and the nurse is notified', async () => {
+            let r = await call('POST', '/bookings', { token: S.patient, json: { practitioner_id: S.nurseId, type: 'home', reason: 'Wound dressing after surgery', starts_at: S.at('08:00'), visit_latitude: -13.6402, visit_longitude: 32.6518, visit_landmarks: 'Blue gate opposite the market', share_file: 'single_visit' } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data));
+            const b = r.data.booking; S.booking = b.id;
+            assert.strictEqual(b.status, 'requested'); assert.strictEqual(Number(b.fee), 150);
+            assert.ok(!b.practitioner.phone, 'no phone number before confirmation');
+            r = await call('GET', `/practitioners/${S.nurseId}/slots?date=${S.monday}`);
+            assert.ok(!r.data.slots.some(s => s.local_time === '08:00'), '08:00 no longer offered');
+            r = await call('POST', '/bookings', { token: S.patient, json: { practitioner_id: S.nurseId, type: 'home', starts_at: S.at('08:00'), visit_latitude: -13.64, visit_longitude: 32.65 } });
+            assert.strictEqual(r.status, 409, 'double booking refused');
+            r = await call('GET', '/auth/notifications', { token: S.nurse });
+            assert.ok(r.data.notifications.some(n => n.title === 'New home visit request'));
+        });
+
+        await step('nurse sees the request with distance only; patient cannot confirm', async () => {
+            let r = await call('GET', '/bookings?when=upcoming', { token: S.nurse });
+            assert.strictEqual(r.data.bookings.length, 1);
+            const b = r.data.bookings[0];
+            assert.strictEqual(b.patient.name, 'Grace Tembo');
+            assert.ok(b.visit.distance_km >= 0 && b.visit.distance_km < 2, JSON.stringify(b.visit));
+            assert.ok(!('latitude' in b.visit) && !b.patient.phone, 'exact pin and phone hidden until confirmed');
+            r = await call('POST', `/bookings/${S.booking}/confirm`, { token: S.patient });
+            assert.strictEqual(r.status, 403);
+        });
+
+        await step('confirming shares the pin and contact details', async () => {
+            let r = await call('POST', `/bookings/${S.booking}/confirm`, { token: S.nurse });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            r = await call('POST', `/bookings/${S.booking}/confirm`, { token: S.nurse });
+            assert.strictEqual(r.status, 409, 'cannot confirm twice');
+            r = await call('GET', `/bookings/${S.booking}`, { token: S.nurse });
+            assert.strictEqual(r.data.booking.visit.landmarks, 'Blue gate opposite the market');
+            assert.strictEqual(r.data.booking.visit.latitude, -13.6402);
+            r = await call('GET', `/bookings/${S.booking}`, { token: S.patient });
+            assert.strictEqual(r.data.booking.practitioner.phone, '+260971000001');
+        });
+
+        await step('consent: ongoing access opens the file, withdrawing closes it', async () => {
+            const { rows: [pt] } = await pool.query(`SELECT p.id FROM patients p JOIN users u ON u.id = p.user_id WHERE u.email = 'grace@test.zm'`);
+            S.patientId = pt.id;
+            let r = await call('GET', '/consents', { token: S.patient });
+            assert.strictEqual(r.data.consents.length, 1); assert.strictEqual(r.data.consents[0].scope, 'single_visit');
+            r = await call('POST', '/consents', { token: S.patient, json: { practitioner_id: S.nurseId, scope: 'ongoing' } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.consent = r.data.consent.id;
+            assert.strictEqual(r.data.consent.file_open_now, true);
+            r = await call('POST', '/consents', { token: S.patient, json: { practitioner_id: S.nurseId, scope: 'ongoing' } });
+            assert.strictEqual(r.status, 409, 'one ongoing consent at a time');
+            r = await call('GET', `/bookings/${S.booking}`, { token: S.nurse });
+            assert.strictEqual(r.data.booking.file_access, true);
+            r = await call('POST', '/consents', { token: S.nurse, json: { practitioner_id: S.nurseId, scope: 'ongoing' } });
+            assert.strictEqual(r.status, 403, 'a practitioner cannot consent for a patient');
+            r = await call('POST', `/consents/${S.consent}/withdraw`, { token: S.patient });
+            assert.strictEqual(r.status, 200);
+            r = await call('POST', `/consents/${S.consent}/withdraw`, { token: S.patient });
+            assert.strictEqual(r.status, 409);
+            const { rows: [a] } = await pool.query('SELECT can_access_patient_file($1, $2) AS ok', [S.nurseId, S.patientId]);
+            const { rows: [w] } = await pool.query(`SELECT now() BETWEEN starts_at - interval '1 day' AND ends_at + interval '1 day' AS inside FROM bookings WHERE id = $1`, [S.booking]);
+            assert.strictEqual(a.ok, w.inside, 'after withdrawal only the single-visit window can give access');
+            await assert.rejects(pool.query('DELETE FROM consents WHERE id = $1', [S.consent]), /kept as history/);
+            await assert.rejects(pool.query(`UPDATE consents SET withdrawn_at = NULL WHERE id = $1`, [S.consent]), /already withdrawn/);
+        });
+
+        await step('visit: check-in window, location required, lifecycle enforced by the database', async () => {
+            let r = await call('POST', `/bookings/${S.booking}/check-in`, { token: S.nurse, json: { latitude: -13.6402, longitude: 32.6518 } });
+            assert.strictEqual(r.status, 409, 'too early to check in');
+            await assert.rejects(pool.query(`UPDATE bookings SET starts_at = starts_at + interval '1 hour' WHERE id = $1`, [S.booking]), /cannot be changed/);
+            // Move the visit to now. Only a test may do this: the rule trigger is switched off for one statement.
+            await pool.query('ALTER TABLE bookings DISABLE TRIGGER bookings_lifecycle');
+            await pool.query(`UPDATE bookings SET starts_at = now() + interval '10 minutes', ends_at = now() + interval '40 minutes' WHERE id = $1`, [S.booking]);
+            await pool.query('ALTER TABLE bookings ENABLE TRIGGER bookings_lifecycle');
+            r = await call('POST', `/bookings/${S.booking}/no-show`, { token: S.nurse });
+            assert.strictEqual(r.status, 409, 'too early for a no-show');
+            r = await call('POST', `/bookings/${S.booking}/check-in`, { token: S.nurse, json: {} });
+            assert.strictEqual(r.status, 400, 'home visit check-in needs a location');
+            r = await call('POST', `/bookings/${S.booking}/check-in`, { token: S.nurse, json: { latitude: -13.6403, longitude: 32.6519 } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            assert.ok(Number(r.data.distance_from_visit_km) < 0.1, 'arrived at the pin');
+            await assert.rejects(pool.query(`UPDATE bookings SET status = 'requested' WHERE id = $1`, [S.booking]), /cannot go from in_progress to requested/);
+            r = await call('POST', `/bookings/${S.booking}/cancel`, { token: S.patient, json: { reason: 'Changed my mind' } });
+            assert.strictEqual(r.status, 409, 'cannot cancel a visit in progress');
+            r = await call('POST', `/bookings/${S.booking}/check-out`, { token: S.nurse, json: { latitude: -13.6403, longitude: 32.6519 } });
+            assert.strictEqual(r.status, 200);
+            r = await call('GET', `/bookings/${S.booking}`, { token: S.patient });
+            assert.strictEqual(r.data.booking.status, 'completed');
+            assert.ok(!r.data.booking.practitioner.phone, 'phone no longer shared after the visit');
+            await assert.rejects(pool.query(`UPDATE bookings SET reason = 'x' WHERE id = $1`, [S.booking]), /closed/);
+            await assert.rejects(pool.query('DELETE FROM bookings WHERE id = $1', [S.booking]), /cannot be deleted/);
+        });
+
+        await step('cancel needs a reason, frees the slot and tells the other side', async () => {
+            let r = await call('POST', '/bookings', { token: S.patient, json: { practitioner_id: S.nurseId, type: 'clinic', starts_at: S.at('09:00'), reason: 'Blood pressure check' } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data)); const id = r.data.booking.id;
+            r = await call('POST', `/bookings/${id}/cancel`, { token: S.patient, json: {} });
+            assert.strictEqual(r.status, 400);
+            r = await call('POST', `/bookings/${id}/cancel`, { token: S.patient, json: { reason: 'I am travelling' } });
+            assert.strictEqual(r.status, 200);
+            r = await call('GET', `/practitioners/${S.nurseId}/slots?date=${S.monday}`);
+            assert.ok(r.data.slots.some(s => s.local_time === '09:00'), '09:00 free again');
+            r = await call('GET', '/auth/notifications', { token: S.nurse });
+            assert.ok(r.data.notifications.some(n => /cancelled/.test(n.title)));
+            r = await call('POST', '/bookings', { token: S.patient, json: { practitioner_id: S.nurseId, type: 'clinic', starts_at: S.at('09:30') } });
+            r = await call('POST', `/bookings/${r.data.booking.id}/cancel`, { token: S.nurse, json: { reason: 'Called to an emergency' } });
+            assert.strictEqual(r.status, 200, 'the nurse can decline a request');
+        });
+
+        await step('other people cannot see or touch a booking', async () => {
+            let r = await call('POST', '/auth/register/patient', { json: { full_name: 'Peter Zulu', phone: '0961000002', password: 'Patient-pass-2' } });
+            const other = r.data.token;
+            r = await call('GET', `/bookings/${S.booking}`, { token: other });
+            assert.strictEqual(r.status, 404);
+            r = await call('GET', '/bookings', { token: other });
+            assert.strictEqual(r.data.bookings.length, 0);
+            r = await call('POST', '/bookings', { token: other, json: { practitioner_id: S.nurseId, type: 'clinic', starts_at: S.at('10:00'), patient_id: S.patientId } });
+            assert.strictEqual(r.status, 403, 'cannot book for someone you do not care for');
+            r = await call('GET', `/bookings/${S.booking}`, { token: S.verifier });
+            assert.strictEqual(r.status, 403, 'verifiers have no booking access');
+            r = await call('GET', `/admin/audit?object_type=booking&object_id=${S.booking}`, { token: S.admin });
+            const actions = r.data.entries.map(e => e.action);
+            for (const a of ['booking.create', 'booking.confirm', 'booking.checkin', 'booking.checkout']) assert.ok(actions.includes(a), a);
+        });
+
         await step('suspension: nurse is signed out and disappears from search', async () => {
             let r = await call('PATCH', `/admin/users/${S.nurseId}/status`, { token: S.admin, json: { status: 'suspended', reason: 'Complaint under investigation' } });
             assert.strictEqual(r.status, 200, JSON.stringify(r.data));

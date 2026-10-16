@@ -105,6 +105,11 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | Decisions | `POST /api/verification/credentials/:id/review`, `/equipment/:id/review`, `/practitioners/:id/review` | verifier, admin |
 | Documents | `GET /api/verification/files/credential/:id`, `/files/equipment/:id` (audited) | verifier, admin |
 | Search | `GET /api/practitioners/nearby?lat=&lng=&radius_km=&cadre=&home_visit=`, `GET /api/practitioners/:id` | anyone |
+| Free times | `GET /api/practitioners/:id/slots?date=YYYY-MM-DD` (Zambian local time) | anyone |
+| Bookings | `POST /api/bookings`, `GET /api/bookings?status=&when=upcoming\|past`, `GET /api/bookings/:id` | patient (or guardian), practitioner |
+| Visit steps | `POST /api/bookings/:id/confirm`, `/check-in`, `/check-out`, `/no-show` | practitioner |
+| Cancel | `POST /api/bookings/:id/cancel` `{ reason }` | patient or practitioner |
+| Consent | `GET /api/consents`, `POST /api/consents` `{ practitioner_id, scope, booking_id? }`, `POST /api/consents/:id/withdraw` | patient (or guardian); practitioners can list |
 | Admin | `POST /api/admin/staff`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit` | admin |
 
 ### How the API protects data
@@ -118,7 +123,15 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 
 ### Still to build
 
-Bookings and consent, patient file and encounters (ICD-10/ICD-11 diagnoses), chat, live location, SOS, payments, ratings and complaints. The database for all of these is ready.
+Patient file and encounters (ICD-10/ICD-11 diagnoses), chat, live location, SOS, payments, ratings and complaints. The database for all of these is ready.
+
+### How a booking works
+
+1. The patient picks a free time from `GET /api/practitioners/:id/slots` and sends `POST /api/bookings`. A home visit needs a pinned location inside the practitioner's service area. The patient can share their file for that visit (`share_file: "single_visit"`) or ongoing.
+2. The practitioner sees the request with the patient's name, age and **distance only**, then confirms or declines.
+3. Once confirmed, both sides see each other's phone number, and the practitioner sees the exact pin and landmarks. These stop being shown once the visit is closed.
+4. The practitioner checks in (from 30 minutes before the start, with GPS for home visits) and checks out at the end. A no-show can be recorded from 15 minutes after the start.
+5. Either side can cancel a requested or confirmed booking, with a reason. The time becomes free again straight away.
 
 ## What is in the database
 
@@ -142,6 +155,8 @@ These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/t
 - Only an approved practitioner **with the patient's consent** can open or add to a patient's file. Access ends when consent is withdrawn or the licence lapses.
 - A **signed encounter** (and its vitals, diagnoses and attachments) can never be edited or deleted. Corrections go in `encounter_amendments`, which are also permanent.
 - A practitioner cannot have two **overlapping bookings**. A home visit needs a pinned location.
+- A booking follows a fixed path: requested → confirmed → in progress → completed, or cancelled / no-show. A visit can only start with a check-in and end with a check-out, a cancellation needs a reason, and closed bookings can't be reopened, changed or deleted (`006_booking_rules.sql`).
+- **Consent** can only be given by the patient or their guardian, only to an approved practitioner, and can only be withdrawn, never edited or deleted.
 - Diagnoses carry **ICD-11 and ICD-10** codes and can link to the **Zambia Standard Treatment Guidelines** through `stg_links`.
 - **Live location** keeps only the last position, and `purge_finished_location_shares()` deletes it after the visit. Only check-in and check-out points are kept on the booking.
 - Ratings only after a **completed** visit. The **audit log** cannot be edited or deleted.

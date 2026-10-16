@@ -158,7 +158,15 @@ SELECT pg_temp.expect_error($$DELETE FROM encounter_amendments$$, 'amendments ar
 UPDATE consents SET withdrawn_at = now();
 SELECT pg_temp.expect(NOT can_access_patient_file((SELECT v FROM t_ids WHERE k='nurse'), (SELECT v FROM t_ids WHERE k='patient')),
     'access ends when consent is withdrawn');
-UPDATE consents SET withdrawn_at = NULL;
+SELECT pg_temp.expect_error($$UPDATE consents SET withdrawn_at = NULL$$, 'a withdrawn consent cannot be switched back on');
+SELECT pg_temp.expect_error($$DELETE FROM consents$$, 'consent records are never deleted');
+-- The patient gives consent again (a new record)
+INSERT INTO consents (patient_id, practitioner_id, scope, booking_id, granted_by)
+SELECT (SELECT v FROM t_ids WHERE k='patient'), (SELECT v FROM t_ids WHERE k='nurse'), 'single_visit',
+       (SELECT v FROM t_ids WHERE k='booking'), (SELECT v FROM t_ids WHERE k='patient_user');
+SELECT pg_temp.expect_error($$INSERT INTO consents (patient_id, practitioner_id, scope, booking_id, granted_by)
+    SELECT (SELECT v FROM t_ids WHERE k='patient'), (SELECT v FROM t_ids WHERE k='nurse'), 'ongoing', NULL, (SELECT v FROM t_ids WHERE k='nurse')$$,
+    'only the patient or a guardian can give consent');
 
 -- Lapsed licence removes approval
 UPDATE credentials SET expires_on = current_date - 1 WHERE practitioner_id = (SELECT v FROM t_ids WHERE k='nurse');
@@ -173,8 +181,12 @@ SELECT pg_temp.expect_error($$INSERT INTO reviews (booking_id, rating) SELECT v,
 -- Location: only last point kept, purged after the visit
 INSERT INTO location_shares (booking_id, user_id, last_latitude, last_longitude, last_seen_at)
 SELECT (SELECT v FROM t_ids WHERE k='booking'), (SELECT v FROM t_ids WHERE k='nurse'), -13.64, 32.65, now();
-UPDATE bookings SET status = 'completed';
+SELECT pg_temp.expect_error($$UPDATE bookings SET status = 'completed'$$, 'a visit cannot complete without check-in and check-out');
+SELECT pg_temp.expect_error($$UPDATE bookings SET status = 'cancelled'$$, 'a cancellation needs a reason');
+UPDATE bookings SET status = 'no_show';
 SELECT pg_temp.expect(purge_finished_location_shares() = 1, 'live location is deleted after the visit');
+SELECT pg_temp.expect_error($$UPDATE bookings SET status = 'confirmed'$$, 'a closed booking cannot be reopened');
+SELECT pg_temp.expect_error($$DELETE FROM bookings$$, 'bookings are never deleted');
 
 -- Audit log is append-only
 INSERT INTO audit_log (action, object_type) VALUES ('test', 'none');

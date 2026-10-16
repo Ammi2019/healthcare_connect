@@ -3,7 +3,7 @@
 const express = require('express');
 const pool = require('../../db/pool');
 const { check, isUuid } = require('../lib/validate');
-const { notFound } = require('../lib/errors');
+const { notFound, badRequest } = require('../lib/errors');
 const { rateLimit } = require('../middleware/security');
 
 const router = express.Router();
@@ -20,6 +20,25 @@ router.get('/nearby', async (req, res) => {
     v.done();
     const { rows } = await pool.query('SELECT * FROM nearby_practitioners($1, $2, $3, $4, $5)', [lat, lng, radius, cadre, home]);
     res.json({ count: rows.length, practitioners: rows });
+});
+
+// GET /api/practitioners/:id/slots?date=2026-10-19 — free times on one day (Zambian local time)
+// Slots come from the weekly availability, minus past times and live bookings
+// (database function practitioner_free_slots). Booking needs one of these exact start times.
+router.get('/:id/slots', async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound();
+    const v = check(req.query);
+    const date = v.date('date', { required: true, label: 'Date' });
+    v.done();
+    const { rows: [{ today }] } = await pool.query(`SELECT (now() AT TIME ZONE 'Africa/Lusaka')::date::text AS today`);
+    const days = (new Date(date) - new Date(today)) / 864e5;
+    if (days < 0 || days > 60) throw badRequest('Choose a date from today up to 60 days ahead.', { date: 'Out of range.' });
+    const { rows: [p] } = await pool.query('SELECT practitioner_is_bookable($1) AS ok', [req.params.id]);
+    if (!p || !p.ok) throw notFound('This practitioner is not available for booking.');
+    const { rows } = await pool.query(
+        `SELECT starts_at, ends_at, to_char(starts_at AT TIME ZONE 'Africa/Lusaka', 'HH24:MI') AS local_time
+         FROM practitioner_free_slots($1, $2::date)`, [req.params.id, date]);
+    res.json({ date, time_zone: 'Africa/Lusaka', slots: rows });
 });
 
 // GET /api/practitioners/:id — public profile (bookable practitioners only)
