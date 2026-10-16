@@ -114,8 +114,8 @@ router.post('/equipment/:id/review', async (req, res) => {
     if (!e) throw notFound('Equipment record not found.');
     await transaction(async db => {
         await db.query(
-            `UPDATE practitioner_equipment SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(),
-                    expires_on = CASE WHEN $2 = 'approved' THEN COALESCE($5::date, (current_date + make_interval(months => $6))::date) ELSE NULL END
+            `UPDATE practitioner_equipment SET status = $2::review_status, review_note = $3, reviewed_by = $4, reviewed_at = now(),
+                    expires_on = CASE WHEN $2::review_status = 'approved' THEN COALESCE($5::date, (current_date + make_interval(months => $6))::date) ELSE NULL END
              WHERE id = $1`, [id, decision, note, req.user.id, expires_on, config.equipmentValidMonths]);
         await notify(e.practitioner_id, `${e.name} ${WORDS[decision]}`, note, '/practitioner/equipment', db);
         await audit(req, 'equipment.review', 'practitioner_equipment', id, { decision, item: e.name }, db);
@@ -143,9 +143,9 @@ router.post('/practitioners/:id/review', async (req, res) => {
     }
     await transaction(async db => {
         await db.query(
-            `UPDATE practitioner_profiles SET verification_status = $2,
-                    verified_at = CASE WHEN $2 = 'approved' THEN now() ELSE NULL END,
-                    verified_by = CASE WHEN $2 = 'approved' THEN $3::uuid ELSE NULL END
+            `UPDATE practitioner_profiles SET verification_status = $2::review_status,
+                    verified_at = CASE WHEN $2::review_status = 'approved' THEN now() ELSE NULL END,
+                    verified_by = CASE WHEN $2::review_status = 'approved' THEN $3::uuid ELSE NULL END
              WHERE user_id = $1`, [p.user_id, decision, req.user.id]);
         await notify(p.user_id, `Your profile was ${WORDS[decision]}`, note, '/practitioner/profile', db);
         await audit(req, 'practitioner.review', 'practitioner', p.user_id, { decision, note }, db);
