@@ -1,6 +1,6 @@
 # app/ — Healthcare Connect mobile and web app
 
-One **React Native** codebase, built with **Expo**, that runs as:
+One **React Native** codebase, built with **Expo SDK 57**, that runs as:
 
 - an **Android** app
 - an **iPhone** app
@@ -48,6 +48,14 @@ The Expo window then lets you open the app:
 1. The API is running (`npm run dev`).
 2. `EXPO_PUBLIC_API_URL` in `app/.env` suits the device you're using (see the table above).
 3. For the web version, `CORS_ORIGINS` in the project's `.env` includes `http://localhost:8081`. Restart the API after changing it.
+
+### Why SDK 57 and not 58
+
+Expo SDK 58 came out on 15 October 2026, but the **Expo Go** app in the App Store and Play Store still runs SDK 57; Expo says Expo Go for SDK 58 will follow "within a few weeks". A project on SDK 58 shows *"requires a newer version of Expo Go"*, so the app stays on SDK 57 for now. When the stores have Expo Go for SDK 58, upgrade with:
+
+```
+npx expo install expo@^58 --fix
+```
 
 ## What the patient can do
 
