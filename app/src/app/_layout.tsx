@@ -1,7 +1,8 @@
 // Root of the app. Decides which screens exist right now:
 //   signed out          -> welcome, sign in, sign up
 //   signed in, patient  -> the tabs and the patient screens
-//   signed in, other    -> a "use the practitioner app" notice (practitioner screens come next)
+//   signed in, health worker -> the /work area (home, bookings, documents, pledge, equipment ...)
+//   signed in, other    -> a notice (verifier and admin screens come later)
 //   always              -> shared/[token], the page a share-link recipient opens
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -17,6 +18,7 @@ function Navigator() {
     if (!ready) return <Loading />;
     const signedIn = !!user;
     const patient = user?.role === 'patient';
+    const worker = user?.role === 'practitioner';
     return (
         <Stack screenOptions={{
             headerStyle: { backgroundColor: c.surface }, headerTintColor: c.primary,
@@ -33,8 +35,12 @@ function Navigator() {
                 <Stack.Screen name="access-log" options={{ title: 'Who opened my file' }} />
                 <Stack.Screen name="shares" options={{ title: 'Share my file' }} />
                 <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+                <Stack.Screen name="health-file" options={{ title: 'My health file' }} />
             </Stack.Protected>
-            <Stack.Protected guard={signedIn && !patient}>
+            <Stack.Protected guard={signedIn && worker}>
+                <Stack.Screen name="work" options={{ headerShown: false }} />
+            </Stack.Protected>
+            <Stack.Protected guard={signedIn && !patient && !worker}>
                 <Stack.Screen name="not-patient" options={{ title: 'Healthcare Connect' }} />
             </Stack.Protected>
             <Stack.Screen name="shared/[token]" options={{ title: 'Shared patient file' }} />

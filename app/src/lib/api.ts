@@ -46,6 +46,38 @@ export async function api<T = any>(path: string, { method = 'GET', body, auth = 
     return data as T;
 }
 
+/** A file chosen with expo-document-picker. */
+export type PickedFile = { uri: string; name: string; mimeType?: string | null; file?: File | null };
+
+/**
+ * Send a form with one file (multipart/form-data), e.g. a licence or an equipment photo.
+ * The file goes in the field "file", as the API expects.
+ */
+export async function apiUpload<T = any>(path: string, fields: Record<string, string | undefined>, picked: PickedFile | null, method = 'POST'): Promise<T> {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== '') form.append(k, v);
+    if (picked) {
+        if (picked.file) form.append('file', picked.file, picked.name);   // web: a real File
+        else form.append('file', { uri: picked.uri, name: picked.name, type: picked.mimeType || 'application/octet-stream' } as unknown as Blob);  // phones
+    }
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    let res: Response;
+    try {
+        res = await fetch(API_URL + path, { method, headers, body: form });
+    } catch {
+        throw new ApiError(0, `Cannot reach the server at ${API_URL}.`);
+    }
+    const text = await res.text();
+    let data: any = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    if (!res.ok) {
+        if (res.status === 401 && token && onSignedOut) onSignedOut();
+        throw new ApiError(res.status, (data && data.error) || 'Upload failed. Please try again.', data && data.details);
+    }
+    return data as T;
+}
+
 // ---------- Shapes returned by the API (only the fields the app uses) ----------
 export type User = { id: string; role: 'patient' | 'practitioner' | 'verifier' | 'admin' | 'facility_admin'; status: string; phone: string | null; email: string | null };
 
@@ -112,3 +144,29 @@ export type Share = {
 export type AccessLogEntry = { created_at: string; action: string; by_role: string | null; by_name: string; details: any };
 
 export type Notification = { id: number; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string };
+
+// ---------- Health-worker side ----------
+export type ReadinessStep = { step: string; text: string; waiting?: boolean; items?: string[] };
+export type Readiness = {
+    full_name: string; cadre_code: string; regulator: string; verification_status: string;
+    licence_current: boolean; pledge_signed: boolean; equipment_ready: boolean; approved: boolean; bookable: boolean;
+    next_steps: ReadinessStep[];
+};
+export type PractitionerProfile = {
+    user_id: string; full_name: string; cadre_code: string; cadre_name: string; regulator: string; registration_number: string | null;
+    bio: string | null; languages: string[]; specialties: string[]; practice_address: string | null;
+    latitude: number | null; longitude: number | null; service_radius_km: string | null;
+    offers_clinic_visits: boolean; offers_home_visits: boolean; offers_teleconsult: boolean;
+    consultation_fee: string | null; verification_status: string;
+};
+export type WorkerBooking = Omit<Booking, 'patient' | 'visit'> & {
+    patient: { id: string; name: string; sex: string; age: number | null; phone?: string };
+    visit?: { distance_km: string | null; latitude?: number; longitude?: number; landmarks?: string | null };
+    file_access?: boolean;
+};
+export type Credential = { id: string; type: string; label: string; number: string | null; expires_on: string | null; status: string; review_note: string | null; created_at: string };
+export type EquipmentItem = {
+    item_id: number; code: string; name: string; needs_serial_or_calibration: boolean; level: 'essential' | 'recommended';
+    record_id: number | null; status: string | null; serial_number: string | null; calibration_date: string | null; expires_on: string | null; review_note: string | null; has_evidence: boolean;
+};
+export type WeeklySlot = { weekday: number; start_time: string; end_time: string; slot_minutes: number };

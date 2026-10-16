@@ -41,7 +41,7 @@ async function readiness(userId) {
     const latest = t => creds.find(c => c.type === t);
     for (const t of ['practising_licence', 'national_id']) {
         const c = latest(t);
-        if (!c) steps.push({ step: 'upload_' + t, text: `Upload your ${CREDENTIAL_LABELS[t].toLowerCase()}.` });
+        if (!c) steps.push({ step: 'upload_' + t, text: `Upload your ${t === 'national_id' ? 'national ID (NRC)' : CREDENTIAL_LABELS[t].toLowerCase()}.` });
         else if (c.status === 'pending') steps.push({ step: 'review_' + t, text: `${CREDENTIAL_LABELS[t]} is waiting for a verifier.`, waiting: true });
         else if (c.status !== 'approved') steps.push({ step: 'fix_' + t, text: `${CREDENTIAL_LABELS[t]} was ${c.status.replace('_', ' ')}. Upload a new one.` });
     }

@@ -33,7 +33,8 @@ export default function SignIn() {
                 onSubmitEditing={submit} error={error?.fields.password} />
             <Button title="Sign in" onPress={submit} busy={busy} disabled={!identifier || !password} />
             <Gap />
-            <Button title="I don't have an account" kind="ghost" onPress={() => router.replace('/sign-up')} />
+            <Button title="New patient? Create an account" kind="ghost" onPress={() => router.replace('/sign-up')} />
+            <Button title="Health worker? Join here" kind="ghost" onPress={() => router.replace('/sign-up-worker')} />
         </Screen>
     );
 }

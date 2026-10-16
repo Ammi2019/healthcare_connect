@@ -13,6 +13,7 @@ type AuthValue = {
     me: Me | null;
     signIn: (identifier: string, password: string) => Promise<void>;
     signUpPatient: (form: Record<string, string>) => Promise<void>;
+    signUpPractitioner: (form: Record<string, string>) => Promise<void>;
     signOut: () => Promise<void>;
     refresh: () => Promise<void>;
 };
@@ -63,8 +64,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await start(r.token);
     }, [start]);
 
+    const signUpPractitioner = useCallback(async (form: Record<string, string>) => {
+        const body: Record<string, string> = {};
+        for (const [k, v] of Object.entries(form)) if (v.trim()) body[k] = v.trim();
+        const r = await api<{ token: string }>('/auth/register/practitioner', { method: 'POST', body, auth: false });
+        await start(r.token);
+    }, [start]);
+
     return (
-        <AuthContext.Provider value={{ ready, user: me ? me.user : null, me, signIn, signUpPatient, signOut, refresh }}>
+        <AuthContext.Provider value={{ ready, user: me ? me.user : null, me, signIn, signUpPatient, signUpPractitioner, signOut, refresh }}>
             {children}
         </AuthContext.Provider>
     );

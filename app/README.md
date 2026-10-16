@@ -6,7 +6,7 @@ One **React Native** codebase, built with **Expo SDK 57**, that runs as:
 - an **iPhone** app
 - a **website** in any browser (phone, tablet or computer)
 
-This first version covers the **patient journey**. Practitioner screens come next.
+It covers **patients** and **health workers**. Verifier and administrator screens come later.
 
 ## Run it
 
@@ -73,6 +73,26 @@ npx expo install expo@^58 --fix
 | Shared patient file | The page a share-link recipient opens in a browser; no sign-in | `/shared/:token` |
 | **Account** | Your details, notifications, sign out | `/auth/me`, `/auth/notifications` |
 
+## What a health worker can do
+
+| Screen | What it does | API used |
+| --- | --- | --- |
+| Join as a health worker | Register with any cadre and council registration number | `POST /auth/register/practitioner` |
+| **Home** | Approved / bookable status, the to-do list before approval (each step opens the right screen), new requests, next visits | `/practitioner/profile`, `/bookings` |
+| My documents | Upload practising licence (with expiry), NRC and other documents; see the verifier's decision | `/practitioner/credentials` |
+| Confidentiality pledge | Read and sign the NMCZ or HPCZ pledge | `/practitioner/pledge` |
+| My equipment | Checklist for the cadre: photo, serial number or calibration date, status | `/practitioner/equipment` |
+| When I work | Weekly hours and visit length | `/practitioner/availability` |
+| My public profile | About me, languages, fee, visit types, travel distance, base location | `/practitioner/profile` |
+| **Bookings** → booking | Confirm or decline; ask the patient for file access; check in and out (GPS for home visits); no-show; cancel; call; directions | `/bookings/:id/*` |
+| Patient file | Read the patient's file once they approve (recorded in their access log) | `/patients/:id/file` |
+
+**Demo health worker:** `0971000001` (Mary Banda, nurse), password `Demo-pass-123`.
+
+## The patient's file is read-only for the patient
+
+The patient can **read** their whole file (*My file → My health file*), **print or save it as PDF** (web), **download** it, or **share a copy**. They cannot edit it. Only a health worker they have authorised can add to it, and signed visit records can never be changed, only corrected by their author with an amendment.
+
 ## How the code is organised
 
 ```
@@ -83,7 +103,10 @@ app/
     ├── app/              one file per screen (Expo Router: the file path is the screen's address)
     │   ├── _layout.tsx   decides which screens exist: signed out / patient / other roles
     │   ├── (auth)/       welcome, sign in, sign up
-    │   ├── (tabs)/       Find care, My bookings, My file, Account
+    │   ├── (tabs)/       patient tabs: Find care, My bookings, My file, Account
+    │   ├── work/         health-worker area: (tabs) Home, Bookings, Account; booking, patient file,
+    │   │                 documents, pledge, equipment, availability, profile
+    │   ├── health-file.tsx   the patient's complete file, read-only
     │   ├── practitioner/[id].tsx, booking/[id].tsx, visit/[id].tsx
     │   ├── access-log.tsx, shares.tsx, notifications.tsx
     │   └── shared/[token].tsx   public page for share-link recipients

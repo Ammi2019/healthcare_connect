@@ -54,11 +54,15 @@ export default function Welcome() {
 
                         <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up')}
                             style={({ pressed }) => [styles.primary, { opacity: pressed ? 0.9 : 1 }]}>
-                            <Text style={styles.primaryText}>Create an account</Text>
+                            <Text style={styles.primaryText}>I need care: create a patient account</Text>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up-worker')}
+                            style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.8 : 1 }]}>
+                            <Text style={styles.secondaryText}>I'm a health worker: join</Text>
                         </Pressable>
                         <Pressable accessibilityRole="button" onPress={() => router.push('/sign-in')}
-                            style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.8 : 1 }]}>
-                            <Text style={styles.secondaryText}>Sign in</Text>
+                            style={({ pressed }) => [styles.link, { opacity: pressed ? 0.7 : 1 }]}>
+                            <Text style={styles.linkText}>Already registered? <Text style={{ fontWeight: '700', textDecorationLine: 'underline' }}>Sign in</Text></Text>
                         </Pressable>
 
                         <Text style={styles.note}>Not for emergencies. In an emergency, go to the nearest health facility straight away.</Text>
@@ -89,5 +93,7 @@ const styles = StyleSheet.create({
     primaryText: { color: '#0B6E69', fontSize: 17, fontWeight: '700' },
     secondary: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 12, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.85)' },
     secondaryText: { color: WHITE, fontSize: 17, fontWeight: '600' },
+    link: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
+    linkText: { color: WHITE, fontSize: 16 },
     note: { color: 'rgba(255,255,255,0.85)', fontSize: 13, lineHeight: 19, marginTop: 20, textAlign: 'center' },
 });

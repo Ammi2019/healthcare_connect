@@ -73,6 +73,13 @@ export default function MyFile() {
             {message ? <Notice tone="success" text={message} /> : null}
             {file.error ? <Notice tone="danger" text={file.error} /> : null}
 
+            <Card onPress={() => router.push('/health-file')} accessibilityLabel="Open my full health file">
+                <Badge tone="info" text="Yours to keep" />
+                <Body style={{ fontWeight: '600', marginTop: 6 }}>My health file</Body>
+                <Small>Your details, health summary and every signed visit record. Read, print or share it.</Small>
+                <Small muted={false}>Open my full file ›</Small>
+            </Card>
+
             {pending.length ? <Heading>Requests to open your file</Heading> : null}
             {pending.map(r => <RequestCard key={r.id} r={r} onDone={done} />)}
 
