@@ -30,7 +30,11 @@ export async function api<T = any>(path: string, { method = 'GET', body, auth = 
     try {
         res = await fetch(API_URL + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     } catch {
-        throw new ApiError(0, 'Cannot reach the server. Check your internet connection and try again.');
+        // While developing, say which address failed: usually the API is not running, the address in
+        // app/.env is wrong for this device, or the API's CORS_ORIGINS does not include the web app.
+        throw new ApiError(0, __DEV__
+            ? `Cannot reach the server at ${API_URL}. Is the API running (npm run dev)? On the web, CORS_ORIGINS in the project's .env must include ${typeof window !== 'undefined' && window.location ? window.location.origin : 'this app\'s address'}.`
+            : 'Cannot reach the server. Check your internet connection and try again.');
     }
     const text = await res.text();
     let data: any = null;

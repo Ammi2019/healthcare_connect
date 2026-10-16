@@ -231,7 +231,10 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
         });
 
         await step('patient registers with a file, and is kept out of practitioner and verifier areas', async () => {
-            let r = await call('POST', '/auth/register/patient', { json: { full_name: 'Grace Tembo', email: 'grace@test.zm', password: 'Patient-pass-1', date_of_birth: '1990-05-01', sex: 'female' } });
+            let r = await call('POST', '/auth/register/patient', { json: { full_name: 'Grace Tembo', email: 'grace@test.zm', password: 'Patient-pass-1', sex: 'other' } });
+            assert.strictEqual(r.status, 400, 'sex must be male or female, and date of birth is required');
+            assert.ok(r.data.details.sex && r.data.details.date_of_birth, JSON.stringify(r.data.details));
+            r = await call('POST', '/auth/register/patient', { json: { full_name: 'Grace Tembo', email: 'grace@test.zm', password: 'Patient-pass-1', date_of_birth: '1990-05-01', sex: 'female' } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.patient = r.data.token;
             const { rows } = await pool.query(`SELECT f.id FROM patient_files f JOIN patients p ON p.id = f.patient_id JOIN users u ON u.id = p.user_id WHERE u.email = 'grace@test.zm'`);
             assert.strictEqual(rows.length, 1, 'patient file created');
@@ -574,7 +577,7 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
         });
 
         await step('other people cannot see or touch a booking', async () => {
-            let r = await call('POST', '/auth/register/patient', { json: { full_name: 'Peter Zulu', phone: '0961000002', password: 'Patient-pass-2' } });
+            let r = await call('POST', '/auth/register/patient', { json: { full_name: 'Peter Zulu', phone: '0961000002', password: 'Patient-pass-2', sex: 'male', date_of_birth: '1985-03-10' } });
             const other = r.data.token;
             r = await call('GET', `/bookings/${S.booking}`, { token: other });
             assert.strictEqual(r.status, 404);

@@ -95,7 +95,7 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | Area | Method and path | Who |
 | --- | --- | --- |
 | Health | `GET /api/health` | anyone |
-| Sign up | `POST /api/auth/register/patient`, `POST /api/auth/register/practitioner` | anyone |
+| Sign up | `POST /api/auth/register/patient` (needs `sex`: female or male, and `date_of_birth`), `POST /api/auth/register/practitioner` | anyone |
 | Sign in | `POST /api/auth/login` `{ identifier: phone or email, password }` | anyone |
 | My account | `GET /api/auth/me`, `POST /api/auth/password`, `GET /api/auth/notifications` | signed in |
 | Reference | `GET /api/reference/cadres`, `/cadres/:code/equipment`, `/pledges/:regulator` | anyone |

@@ -6,6 +6,7 @@ import * as Location from 'expo-location';
 import { View } from 'react-native';
 import { api, ApiError, type NearbyPractitioner } from '@/lib/api';
 import { cadreName, money } from '@/lib/format';
+import { useApi } from '@/lib/useApi';
 import { Badge, Body, Button, Card, Choice, Empty, Heading, Notice, Screen, Small } from '@/ui/components';
 import { space } from '@/ui/theme';
 
@@ -22,6 +23,8 @@ type Town = keyof typeof TOWNS;
 type Place = { lat: number; lng: number; label: string };
 
 export default function Find() {
+    // Every cadre registered on the platform (doctors, clinical officers, nurses, midwives, physiotherapists ...)
+    const { data: cadres } = useApi<{ cadres: { code: string; name: string }[] }>('/reference/cadres');
     const [place, setPlace] = useState<Place | null>(null);
     const [radius, setRadius] = useState<'5' | '10' | '25' | '50'>('10');
     const [cadre, setCadre] = useState<string>('any');
@@ -81,9 +84,9 @@ export default function Find() {
                     <Choice label="Distance" value={radius} onChange={setRadius} options={[
                         { value: '5', label: '5 km' }, { value: '10', label: '10 km' }, { value: '25', label: '25 km' }, { value: '50', label: '50 km' },
                     ]} />
-                    <Choice label="Type of practitioner" value={cadre} onChange={setCadre} options={[
-                        { value: 'any', label: 'Any' }, { value: 'nurse', label: 'Nurse' }, { value: 'midwife', label: 'Midwife' },
-                        { value: 'clinical_officer', label: 'Clinical officer' }, { value: 'medical_doctor', label: 'Doctor' },
+                    <Choice label="Type of health worker" value={cadre} onChange={setCadre} options={[
+                        { value: 'any', label: 'Any' },
+                        ...(cadres?.cadres || []).map(c => ({ value: c.code, label: c.name })),
                     ]} />
                     <Choice label="Visit" value={homeOnly} onChange={setHomeOnly} options={[
                         { value: 'any', label: 'Any' }, { value: 'home', label: 'Comes to my home' },

@@ -44,11 +44,16 @@ The Expo window then lets you open the app:
 
 **Demo sign-in:** patient `0961000001`, password `Demo-pass-123`.
 
+**"Cannot reach the server"?** The app shows the address it tried. Check three things:
+1. The API is running (`npm run dev`).
+2. `EXPO_PUBLIC_API_URL` in `app/.env` suits the device you're using (see the table above).
+3. For the web version, `CORS_ORIGINS` in the project's `.env` includes `http://localhost:8081`. Restart the API after changing it.
+
 ## What the patient can do
 
 | Tab or screen | What it does | API used |
 | --- | --- | --- |
-| Welcome, Sign in, Create account | Patient accounts | `/auth/*` |
+| Welcome, Sign in, Create account | Welcome open to every cadre; patient accounts with sex (female or male) and date of birth picked from a calendar | `/auth/*` |
 | **Find care** | Practitioners near your location (or choose a town), filtered by distance, type and home visits | `/practitioners/nearby` |
 | Practitioner | Profile and checks, free times for the next 14 days, book a clinic, home (pin your location) or tele visit | `/practitioners/:id`, `/slots`, `POST /bookings` |
 | **My bookings** | Upcoming and past visits | `/bookings` |
@@ -91,6 +96,8 @@ app/
 
 - **No UI library.** The app stays small on mobile data.
 - **Dark mode** follows the phone's setting.
+- **Dates are picked from a calendar.** The system calendar is used on Android and iPhone (`@react-native-community/datetimepicker`), and the browser's own calendar on the web (`ui/DateField.web.tsx`).
+- **Health-worker types come from the database** (`/reference/cadres`), so adding a cadre there shows it in the app with no code change.
 - **Large touch targets** (48 px), screen-reader labels on every button, and a comfortable reading width on tablets and computers.
 - **Times are always shown in Zambian time**, whatever the phone is set to.
 - **Signing in uses the operating system's secure storage on phones.** On the web, the browser's storage is used, because secure storage doesn't exist there.

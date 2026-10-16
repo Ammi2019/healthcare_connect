@@ -33,8 +33,9 @@ router.post('/register/patient', signupLimit, async (req, res) => {
     const full_name = v.string('full_name', { required: true, max: 150, min: 2, label: 'Full name' });
     const { phone, email } = contactFields(v);
     const password = v.password('password');
-    const date_of_birth = v.date('date_of_birth', { notFuture: true, label: 'Date of birth' });
-    const sex = v.oneOf('sex', ['female', 'male', 'other', 'unknown']) || 'unknown';
+    const date_of_birth = v.date('date_of_birth', { required: true, notFuture: true, label: 'Date of birth' });
+    // Male or female: needed to pick the right assessment (e.g. Antenatal) and triage
+    const sex = v.oneOf('sex', ['female', 'male'], { required: true, label: 'Sex' });
     v.done();
 
     const hash = await bcrypt.hash(password, BCRYPT_COST);
