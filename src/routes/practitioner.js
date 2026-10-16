@@ -18,6 +18,7 @@ const CREDENTIAL_LABELS = {
     qualification: 'Qualification', national_id: 'National ID (NRC)', indemnity_cover: 'Indemnity cover'
 };
 
+/** The signed-in practitioner's profile with cadre name and regulator. 404 if none exists. */
 async function myProfile(userId) {
     const { rows } = await pool.query(
         `SELECT p.*, c.name AS cadre_name, c.regulator FROM practitioner_profiles p
@@ -26,7 +27,12 @@ async function myProfile(userId) {
     return rows[0];
 }
 
-// What is still missing before the practitioner can be approved and booked
+/**
+ * What is still missing before the practitioner can be approved and booked.
+ * Starts from the practitioner_readiness view (database) and turns it into a to-do list:
+ *   next_steps: [{ step, text, waiting?, items? }]
+ * "waiting: true" means the practitioner has done their part and a verifier must act.
+ */
 async function readiness(userId) {
     const { rows: [r] } = await pool.query('SELECT * FROM practitioner_readiness WHERE practitioner_id = $1', [userId]);
     const steps = [];
@@ -64,10 +70,14 @@ async function readiness(userId) {
 }
 
 // ---------- Profile ----------
+// GET /api/practitioner/profile  -> { profile, readiness }
 router.get('/profile', async (req, res) => {
     res.json({ profile: await myProfile(req.user.id), readiness: await readiness(req.user.id) });
 });
 
+// PUT /api/practitioner/profile  { bio, specialties, languages, practice_address, latitude, longitude,
+//   service_radius_km, offers_*_visits, consultation_fee, full_name?, registration_number? }
+// Only the fields sent are changed. Name and registration number lock once a verifier approves them.
 router.put('/profile', async (req, res) => {
     const current = await myProfile(req.user.id);
     const v = check(req.body);
@@ -108,6 +118,7 @@ router.put('/profile', async (req, res) => {
     res.json({ profile: await myProfile(req.user.id) });
 });
 
+// GET /api/practitioner/readiness  -> the to-do list described above
 router.get('/readiness', async (req, res) => res.json(await readiness(req.user.id)));
 
 // ---------- Credentials ----------
@@ -118,6 +129,7 @@ const credentialRow = c => ({
 });
 const safeDecrypt = v => { try { return decrypt(v); } catch (e) { return null; } };
 
+// GET /api/practitioner/credentials  -> my documents (NRC number masked)
 router.get('/credentials', async (req, res) => {
     const { rows } = await pool.query('SELECT * FROM credentials WHERE practitioner_id = $1 ORDER BY created_at DESC', [req.user.id]);
     res.json({ credentials: rows.map(credentialRow) });
@@ -149,6 +161,7 @@ router.post('/credentials', uploader('credentials'), async (req, res) => {
     }
 });
 
+// GET /api/practitioner/credentials/:id/file  -> download one of MY documents
 router.get('/credentials/:id/file', async (req, res) => {
     if (!isUuid(req.params.id)) throw notFound();
     const { rows } = await pool.query('SELECT file_path FROM credentials WHERE id = $1 AND practitioner_id = $2', [req.params.id, req.user.id]);
@@ -164,6 +177,7 @@ async function currentPledge(regulator) {
     return rows[0] || null;
 }
 
+// GET /api/practitioner/pledge  -> the current pledge for my council and whether I have signed it
 router.get('/pledge', async (req, res) => {
     const p = await myProfile(req.user.id);
     const pledge = await currentPledge(p.regulator);
@@ -194,6 +208,7 @@ router.post('/pledge/sign', async (req, res) => {
 });
 
 // ---------- Equipment ----------
+// GET /api/practitioner/equipment  -> my cadre's checklist with the status of each item
 router.get('/equipment', async (req, res) => {
     const { rows } = await pool.query(
         `SELECT ei.id AS item_id, ei.code, ei.name, ei.needs_serial_or_calibration, er.level,
@@ -248,6 +263,7 @@ router.put('/equipment/:itemId', uploader('equipment', { required: false }), asy
 });
 
 // ---------- Weekly availability ----------
+// GET /api/practitioner/availability  -> my weekly time slots
 router.get('/availability', async (req, res) => {
     const { rows } = await pool.query(
         `SELECT weekday, to_char(start_time, 'HH24:MI') AS start_time, to_char(end_time, 'HH24:MI') AS end_time, slot_minutes

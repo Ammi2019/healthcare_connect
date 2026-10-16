@@ -15,6 +15,10 @@ const config = {
     equipmentValidMonths: 12
 };
 
+/**
+ * Stop the server at start-up if a secret is missing or too weak, instead of failing later.
+ * @throws {Error} listing every problem found
+ */
 function assertConfig() {
     const problems = [];
     if (config.jwtSecret.length < 32) problems.push('JWT_SECRET must be at least 32 characters (run: node scripts/make-secrets.js)');

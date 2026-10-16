@@ -1,0 +1,189 @@
+# Code walkthrough
+
+A guided tour of Healthcare Connect: what each part does, in the order you would meet it. It follows one real journey: a nurse signs up, gets verified, and becomes searchable by patients.
+
+---
+
+## 1. The big picture
+
+```
+ Website / mobile app
+        │  HTTPS, JSON, "Authorization: Bearer <token>"
+        ▼
+ ┌──────────────────────────────┐
+ │  API  (src/)                 │   Node.js + Express 5
+ │  middleware → routes → lib   │   checks who you are and what you may do
+ └──────────────┬───────────────┘
+                │  SQL with $1, $2 parameters (db/pool.js)
+                ▼
+ ┌──────────────────────────────┐
+ │  PostgreSQL  (db/)           │   tables + RULES (functions, views, triggers)
+ └──────────────────────────────┘
+```
+
+**The key design idea: two layers of protection.** The API checks roles and input. The database has its own rules (`db/migrations/005_rules.sql`) for the things that must never go wrong:
+
+- an unverified practitioner can't be booked
+- a patient file can't be opened without consent
+- a signed clinical note can't be edited
+
+Even if an API route has a bug, the database still says no.
+
+---
+
+## 2. Starting up — `src/server.js` and `src/config.js`
+
+1. `config.js` loads `.env` and builds one `config` object (port, secrets, upload folder, allowed websites).
+2. `assertConfig()` stops the server straight away if `JWT_SECRET` is shorter than 32 characters, `DATA_ENCRYPTION_KEY` isn't 32 bytes, or `DATABASE_URL` is missing. Better to fail at start-up than halfway through someone's sign-up.
+3. `server.js` calls `createApp()` and starts listening on port 4000.
+4. It runs **housekeeping** now and every hour. Two database functions do the work:
+   - `expire_lapsed_approvals()`: an expired licence or piece of equipment makes the practitioner unbookable.
+   - `purge_finished_location_shares()`: deletes live GPS positions after a visit.
+5. On Ctrl+C it finishes open requests and closes the database pool cleanly.
+
+---
+
+## 3. Building the app — `src/app.js`
+
+`createApp()` sets up the pipeline every request passes through:
+
+| Order | Piece | Why |
+| --- | --- | --- |
+| 1 | `securityHeaders` | Stops browsers sniffing file types, blocks framing, **disables caching** so patient data never sits in a cache |
+| 2 | `cors` | Only websites listed in `CORS_ORIGINS` may call the API from a browser |
+| 3 | `express.json({ limit: '100kb' })` | Reads JSON bodies, with a size limit |
+| 4 | the routers | `/api/auth`, `/api/reference`, `/api/practitioner`, `/api/practitioners`, `/api/verification`, `/api/admin` |
+| 5 | `notFound` + `errorHandler` | Unknown paths get a 404; every error becomes `{ "error": "...", "details": {...} }` |
+
+`createApp()` is separate from `server.js` so the tests can start the app on a random port without touching the real server.
+
+---
+
+## 4. The helpers — `src/lib/`
+
+### validate.js — checking input
+```js
+const v = check(req.body);
+const full_name = v.string('full_name', { required: true, max: 150, label: 'Full name' });
+const phone     = v.phone('phone');          // 0971234567 → +260971234567
+const password  = v.password('password');    // ≥10 chars, letters and numbers
+v.done();   // throws ONE 400 listing every bad field
+```
+Collecting all the problems at once lets a form highlight every wrong field together, instead of one at a time.
+
+### errors.js — one error format
+- `HttpError` carries a status code. Shortcuts: `badRequest` (400), `unauthorized` (401), `forbidden` (403), `notFound` (404), `conflict` (409).
+- `fromPg()` translates PostgreSQL error codes. For example, a duplicate phone number (`23505` on `users_phone_key`) becomes "That phone number is already registered.", and a database rule (`23514`) becomes a 409 with the rule's own message.
+- `errorHandler` logs unknown errors on the server, but only ever shows the user "Something went wrong", so SQL and stack traces never leak.
+
+### crypto.js — encrypting NRC numbers
+- AES-256-GCM. The stored value is `"v1:" + base64(IV | auth tag | ciphertext)`.
+- GCM detects tampering: an altered value fails to decrypt instead of returning wrong data.
+- `mask()` shows only the last 3 characters to the practitioner. Verifiers see the full number, and that view is audited.
+
+### audit.js — audit log, notifications, transactions
+- `audit(req, action, objectType, objectId, details)` records who, what, when, IP address and browser. The database blocks edits and deletes on this table.
+- `notify(userId, title, body, link)` adds an in-app notification.
+- `transaction(async db => { … })` makes several writes all-or-nothing.
+
+---
+
+## 5. The middleware — `src/middleware/`
+
+### auth.js — who are you, and what may you do?
+1. **Login** gives a JWT: `{ sub: userId, role }`, signed with `JWT_SECRET`, expiring in 1 hour.
+2. **`requireAuth`** reads `Authorization: Bearer <token>`, checks the signature and expiry, then **loads the user from the database again**. That is why suspending someone signs them out at once, even if their token hasn't expired yet.
+3. **`requireRole('verifier', 'admin')`** lets only those roles continue.
+
+### security.js
+Security headers, CORS and `rateLimit()`. The rate limiter is a simple in-memory counter per IP (and, for login, per IP + phone/email). Sign-up allows 20 per hour, login 10 per 15 minutes, and search 60 per minute.
+
+### upload.js — documents and photos
+- One file per request, saved under `uploads/<folder>/` with a **random name**.
+- Allowed: PDF, JPEG, PNG; maximum 10 MB.
+- `signatureMatches()` reads the first bytes: a PDF must start with `%PDF`, a PNG with its 8-byte signature, a JPEG with `FF D8 FF`. A `.exe` renamed to `.pdf` is refused.
+- `absolute()` refuses any path that escapes the upload folder (`../../`).
+- Files are **never** served as public links. They are only sent through routes that check who is asking.
+
+---
+
+## 6. The journey through the routes
+
+### Step 1 — the nurse signs up (`routes/auth.js`)
+`POST /api/auth/register/practitioner`
+1. Validates name, phone or email, password, cadre and registration number.
+2. Checks the cadre exists (`cadres` table).
+3. Hashes the password with **bcrypt** (cost 12).
+4. In one transaction: creates the `users` row (role `practitioner`), the `practitioner_profiles` row, and an audit entry.
+5. Returns a token and a "next steps" message.
+
+`POST /api/auth/login` always runs bcrypt, even when the account doesn't exist (it uses a decoy hash). Then a wrong phone number and a wrong password take the same time, so attackers can't use timing to discover which numbers are registered.
+
+### Step 2 — the nurse completes the profile (`routes/practitioner.js`)
+Everything here requires `role = practitioner`.
+
+| Endpoint | What happens |
+| --- | --- |
+| `GET /readiness` | Reads the database view `practitioner_readiness` and turns it into a to-do list, e.g. "Upload your practising licence", "Read and sign the confidentiality pledge". |
+| `PUT /profile` | Updates bio, location, services and fee. **Name and registration number lock** once a verifier approves them. |
+| `POST /credentials` | Upload a licence, NRC and so on. The NRC number must look like `123456/78/1` and is **encrypted** before saving. If saving fails, the uploaded file is deleted. |
+| `GET` / `POST /pledge` | Shows the current NMCZ/HPCZ pledge. Signing needs the name typed exactly as registered and `agree: true`. If a newer version is published meanwhile, the nurse must re-read it. |
+| `PUT /equipment/:itemId` | Photo evidence (plus serial number or calibration date for items like a BP machine). **Any change sends the item back to "pending" review.** |
+| `PUT /availability` | Weekly time slots. Overlapping slots are refused; the whole week is replaced in one transaction. |
+
+### Step 3 — the verifier reviews (`routes/verification.js`)
+Requires `verifier` or `admin`.
+
+1. `GET /queue` lists pending documents, equipment and profiles.
+2. `GET /practitioners/:id` shows everything about one person, including the **full NRC number**. This view is audited.
+3. `GET /files/credential/:id` opens a document (also audited).
+4. `POST /credentials/:id/review` approves, rejects or asks for more information. Rejecting **requires a note** for the practitioner. An expired document cannot be approved.
+5. `POST /practitioners/:id/review` will only approve the profile once an in-date licence **and** the NRC are approved.
+6. `POST /equipment/:id/review`: approval is valid for 12 months by default.
+
+Each decision sends the practitioner a notification and writes to the audit log, inside one transaction.
+
+### Step 4 — the database decides "bookable"
+The API never sets a "bookable" flag. The database **calculates** it every time:
+
+```
+approved  = account active + profile verified + licence in date + current pledge signed
+bookable  = approved + every essential equipment item approved and in date
+```
+
+So a licence expiring tomorrow automatically makes the nurse unbookable. Nobody has to remember to switch them off.
+
+### Step 5 — patients find the nurse (`routes/search.js`)
+- `GET /api/practitioners/nearby?lat=&lng=&radius_km=` calls the database function `nearby_practitioners`. It returns **bookable practitioners only**, with location rounded to about 1 km and no phone number.
+- `GET /api/practitioners/:id` gives the public profile, weekly availability, average rating and trust badges.
+
+### The admin (`routes/admin.js`)
+Creates verifier and admin accounts, suspends or reactivates users (a reason is required and recorded), and reads the audit log with filters. An admin cannot change their own account status.
+
+---
+
+## 7. Security summary
+
+| Threat | Protection | Where |
+| --- | --- | --- |
+| Stolen database dump | bcrypt passwords; encrypted NRC numbers | `routes/auth.js`, `lib/crypto.js` |
+| SQL injection | Parameterised queries only | every `pool.query` |
+| Someone using another role's pages | `requireAuth` + `requireRole` on every router | `middleware/auth.js` |
+| Suspended user with a valid token | User re-read on every request | `middleware/auth.js` |
+| Password guessing | Rate limits; same response time for unknown accounts | `middleware/security.js`, `routes/auth.js` |
+| Malicious uploads | Type + content check, random names, private storage | `middleware/upload.js` |
+| Cover-ups | Append-only audit log | `001_foundation.sql`, `lib/audit.js` |
+| App bugs bypassing rules | Rules enforced in PostgreSQL | `005_rules.sql` |
+| Stalking via search | ~1 km location, no phone number | `nearby_practitioners` |
+
+---
+
+## 8. Where to go next
+
+The database already has tables for: bookings and consent, encounters with ICD-10/ICD-11 diagnoses, chat, live location, SOS, payments, reviews and complaints. To build each one, follow "Adding a new area" in [src/README.md](../src/README.md#adding-a-new-area-for-example-bookings).
+
+Other documentation:
+- [README.md](../README.md): install, run, endpoints
+- [db/README.md](../db/README.md): tables, rules, migrations
+- [test/README.md](../test/README.md): what the tests check
+- [scripts/README.md](../scripts/README.md): admin and secrets helpers

@@ -5,6 +5,13 @@ const { config } = require('../config');
 
 const key = () => Buffer.from(config.encryptionKey, 'base64');
 
+/**
+ * Encrypt a value for storage.
+ * Stored format: "v1:" + base64( 12-byte random IV | 16-byte auth tag | ciphertext ).
+ * The "v1:" prefix leaves room to change the method later without breaking old rows.
+ * @param {string|null} plain
+ * @returns {string|null}
+ */
 function encrypt(plain) {
     if (plain === null || plain === undefined || plain === '') return null;
     const iv = crypto.randomBytes(12);
@@ -13,6 +20,11 @@ function encrypt(plain) {
     return 'v1:' + Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
 }
 
+/**
+ * Reverse encrypt(). Throws if the value was altered or the key is wrong.
+ * @param {string|null} stored
+ * @returns {string|null}
+ */
 function decrypt(stored) {
     if (!stored) return null;
     if (!stored.startsWith('v1:')) throw new Error('Unknown encryption format');

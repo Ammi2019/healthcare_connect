@@ -2,6 +2,7 @@
 // Database rule violations (triggers, checks, unique keys) become friendly 4xx answers.
 const multer = require('multer');
 
+/** An error that already knows its HTTP status. Throw one from any route. */
 class HttpError extends Error {
     constructor(status, message, details) {
         super(message);
@@ -10,6 +11,12 @@ class HttpError extends Error {
     }
 }
 
+// Shortcuts used throughout the routes:
+//   400 badRequest   - the input is wrong (details lists each field)
+//   401 unauthorized - not signed in, or the token is invalid/expired
+//   403 forbidden    - signed in, but this role may not do it
+//   404 notFound     - no such record (also used to avoid revealing that a record exists)
+//   409 conflict     - valid input, but a business rule says no
 const badRequest = (msg, details) => new HttpError(400, msg, details);
 const unauthorized = msg => new HttpError(401, msg || 'Please sign in.');
 const forbidden = msg => new HttpError(403, msg || 'You do not have permission to do this.');
@@ -41,6 +48,11 @@ function fromPg(err) {
     }
 }
 
+/**
+ * Last middleware in the app. Converts any error into the standard JSON shape.
+ * Unknown errors are logged on the server and the user only sees a generic 500 message,
+ * so internal details (SQL, stack traces) never leak.
+ */
 function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-vars
     let e = err instanceof HttpError ? err : null;
     if (!e && err instanceof multer.MulterError) {

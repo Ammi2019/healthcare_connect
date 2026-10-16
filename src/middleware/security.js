@@ -2,6 +2,7 @@
 const { config } = require('../config');
 const { HttpError } = require('../lib/errors');
 
+/** Add protective HTTP headers to every response (HSTS only in production, where HTTPS is used). */
 function securityHeaders(req, res, next) {
     res.set({
         'X-Content-Type-Options': 'nosniff',
@@ -14,6 +15,10 @@ function securityHeaders(req, res, next) {
     next();
 }
 
+/**
+ * Allow browser calls only from the origins in CORS_ORIGINS (the website, the app's web view).
+ * Mobile apps and server-to-server calls send no Origin header and are not affected.
+ */
 function cors(req, res, next) {
     const origin = req.get('origin');
     if (origin && config.corsOrigins.includes(origin)) {

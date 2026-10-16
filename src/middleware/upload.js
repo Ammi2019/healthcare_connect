@@ -9,6 +9,13 @@ const { badRequest } = require('../lib/errors');
 
 const TYPES = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png' };
 
+/**
+ * Middleware that accepts ONE file in the form field "file" and saves it under UPLOAD_DIR/<folder>.
+ * On success req.file.relativePath holds the path to store in the database.
+ * Checks: PDF/JPEG/PNG only, 10 MB max, and the file's first bytes must match its type.
+ * @param {string} folder   'credentials' or 'equipment'
+ * @param {{required?: boolean}} [opts]  required:false lets the request continue without a file
+ */
 function uploader(folder, { required = true } = {}) {
     const dir = path.join(config.uploadDir, folder);
     fs.mkdirSync(dir, { recursive: true });
@@ -45,6 +52,8 @@ function signatureMatches(file, mime) {
     return false;
 }
 
+// Turn a stored relative path into a full path, refusing anything that escapes UPLOAD_DIR
+// (protection against "../../etc/passwd"-style paths).
 const absolute = rel => {
     const full = path.resolve(config.uploadDir, rel);
     if (!full.startsWith(config.uploadDir + path.sep)) throw badRequest('Invalid file path.');

@@ -5,11 +5,13 @@ const { notFound } = require('../lib/errors');
 
 const router = express.Router();
 
+// GET /api/reference/cadres  -> list of cadres (nurse, clinical officer, ...) and their council
 router.get('/cadres', async (req, res) => {
     const { rows } = await pool.query('SELECT code, name, regulator FROM cadres WHERE active ORDER BY name');
     res.json({ cadres: rows });
 });
 
+// GET /api/reference/cadres/:code/equipment  -> equipment checklist for one cadre
 router.get('/cadres/:code/equipment', async (req, res) => {
     const { rows } = await pool.query(
         `SELECT ei.id, ei.code, ei.name, ei.needs_serial_or_calibration, er.level FROM equipment_requirements er
@@ -19,6 +21,7 @@ router.get('/cadres/:code/equipment', async (req, res) => {
     res.json({ equipment: rows });
 });
 
+// GET /api/reference/pledges/:regulator  -> current pledge text for NMCZ or HPCZ
 router.get('/pledges/:regulator', async (req, res) => {
     const { rows } = await pool.query(
         `SELECT id, regulator, version, title, body, source_reference, effective_from FROM pledge_versions

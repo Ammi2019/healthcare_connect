@@ -4,6 +4,21 @@ A website and app where verified health workers register their credentials, and 
 
 The full requirements are in the "Healthcare Worker Connect — System Requirements & Capabilities" doc. This repository starts with the **database**.
 
+## Project map
+
+```
+healthcare_connect/
+├── db/        PostgreSQL schema, business rules, seeds and rule tests   → db/README.md
+├── src/       the REST API (Node.js + Express 5)                        → src/README.md
+├── test/      unit tests and the end-to-end API test                    → test/README.md
+├── scripts/   create the first admin, generate secrets                  → scripts/README.md
+├── docs/      CODE_WALKTHROUGH.md: a guided tour of the code
+├── .env.example   copy to .env and fill in
+└── uploads/   uploaded documents (created automatically, private, not in git)
+```
+
+**New to the code?** Start with [docs/CODE_WALKTHROUGH.md](docs/CODE_WALKTHROUGH.md). It follows a nurse from sign-up to being bookable and explains each file on the way.
+
 ## 1. Install PostgreSQL (once)
 
 1. Download **Postgres.app** from https://postgresapp.com, drag it to Applications, open it and click **Initialize**.

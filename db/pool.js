@@ -4,6 +4,7 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 
+// Up to 10 open connections are shared by all requests; idle ones close after 30 s.
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     max: 10,

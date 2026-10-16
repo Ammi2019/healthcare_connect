@@ -1,0 +1,78 @@
+# db/ — the PostgreSQL database
+
+Everything about the database lives here: the schema, the business rules, the starter data, the tests for those rules, and the small Node scripts that apply them.
+
+```
+db/
+├── migrations/          schema, applied in order, never edited once applied
+│   ├── 001_foundation.sql
+│   ├── 002_practitioners.sql
+│   ├── 003_patients_and_records.sql
+│   ├── 004_engagement.sql
+│   └── 005_rules.sql
+├── seeds/
+│   └── 001_reference_data.sql   cadres, equipment checklist, pledge texts
+├── tests/
+│   └── rules_test.sql           proves every rule in 005_rules.sql
+├── migrate.js           migration runner (npm run db:migrate / db:seed / db:status / db:reset)
+├── run-tests.js         runs db/tests/*.sql (npm run db:test)
+└── pool.js              shared connection pool used by the API
+```
+
+## The migrations
+
+| File | What it creates |
+| --- | --- |
+| `001_foundation.sql` | Extensions (`pgcrypto` for UUIDs, `citext` for case-insensitive email, `earthdistance` for distance search). Shared types: `user_role`, `account_status`, `review_status`, `sex`. Tables `users`, `notifications`, `audit_log`. The audit log trigger that blocks UPDATE and DELETE. |
+| `002_practitioners.sql` | `cadres` (each linked to its council, NMCZ or HPCZ), `facilities`, `practitioner_profiles`, `credentials`, `pledge_versions` and `pledge_signatures`, `equipment_items`, `equipment_requirements`, `practitioner_equipment`, `availability_slots`. |
+| `003_patients_and_records.sql` | `patients`, `patient_guardians`, `patient_files`, `bookings`, `consents`, and the clinical record: `encounters`, `vitals`, `diagnoses` (ICD-11 and ICD-10), `stg_links`, `encounter_attachments`, `encounter_amendments`. |
+| `004_engagement.sql` | `messages` (chat, always tied to a booking), `location_shares`, `safety_contacts`, `sos_alerts`, `payments`, `reviews`, `complaints`. |
+| `005_rules.sql` | The business rules as SQL functions, a view and triggers. See below. |
+
+## The rules (005_rules.sql)
+
+These run inside PostgreSQL, so even a bug in the API cannot get around them.
+
+| Name | Kind | What it does |
+| --- | --- | --- |
+| `practitioner_has_current_licence(id)` | function | True if an approved practising licence is in date. |
+| `practitioner_has_current_pledge(id)` | function | True if the newest **active** pledge for the practitioner's council is signed. No active pledge means nobody under that council can be approved. |
+| `practitioner_equipment_ready(id)` | function | True if every **essential** item for the cadre is approved and in date. |
+| `practitioner_is_approved(id)` | function | Account active + profile verified + licence + pledge. |
+| `practitioner_is_bookable(id)` | function | Approved **and** equipment ready. |
+| `practitioner_readiness` | view | One row per practitioner with all of the above as columns. The API reads this for the "what do I still need to do?" list. |
+| `nearby_practitioners(lat, lng, radius, cadre, home)` | function | Search. Returns bookable practitioners only, position rounded to about 1 km, no phone number. |
+| `can_access_patient_file(practitioner, patient)` | function | Approved practitioner **and** an active consent from the patient. |
+| `bookings_bookable` | trigger | A booking can only be made with a bookable practitioner. Overlapping bookings are blocked by an exclusion constraint. |
+| `encounters_guard`, `vitals_guard`, `diagnoses_guard`, `attachments_guard` | triggers | Writing to a patient file needs access; a **signed** encounter and everything attached to it can never change. |
+| `amendments_append_only` | trigger | Corrections can be added, never edited or deleted. |
+| `expire_lapsed_approvals()` | function | Run hourly by the API: marks expired licences and equipment as `expired`. |
+| `purge_finished_location_shares()` | function | Run hourly by the API: deletes live GPS positions once a visit is over. |
+
+## How the migration runner works (migrate.js)
+
+1. Takes a PostgreSQL advisory lock so two runners can't run at once.
+2. Creates `schema_migrations` if needed. It stores each applied file's name and a SHA-256 checksum.
+3. For each `.sql` file not yet applied, in name order: runs it inside a transaction and records it. If the file fails, the transaction rolls back and the database is unchanged.
+4. If an already-applied file has been edited, its checksum no longer matches and the runner stops with an error.
+
+**To change the schema, add a new file** (`006_something.sql`). Never edit an applied one.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run db:migrate` | Apply new migrations |
+| `npm run db:seed` | Load or refresh reference data (safe to repeat) |
+| `npm run db:status` | List applied and pending migrations |
+| `npm run db:test` | Run `db/tests/*.sql`. Each test rolls itself back, so nothing changes. Needs `psql` |
+| `npm run db:reset` | **Development only**: drop everything, migrate and seed again |
+
+## Using the pool in code
+
+```js
+const pool = require('../../db/pool');
+const { rows } = await pool.query('SELECT * FROM cadres WHERE code = $1', [code]);
+```
+
+Always pass values as `$1, $2…` parameters. Never build SQL by joining strings: that is how SQL injection happens.

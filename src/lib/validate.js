@@ -25,6 +25,13 @@ function isDate(v) {
     return !isNaN(d) && d.toISOString().slice(0, 10) === v;
 }
 
+/**
+ * Start validating an object (req.body or req.query).
+ * Each method reads one field, records a message if it is wrong, and returns the cleaned value
+ * (or null when it is missing). Call done() at the end: it throws one 400 error listing all
+ * problems at once, so the form can highlight every bad field together.
+ * @param {object} src
+ */
 function check(src = {}) {
     const errors = {};
     const has = k => src[k] !== undefined && src[k] !== null && src[k] !== '';

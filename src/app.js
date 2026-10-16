@@ -4,6 +4,21 @@ const pool = require('../db/pool');
 const { notFound, errorHandler } = require('./lib/errors');
 const { securityHeaders, cors } = require('./middleware/security');
 
+/**
+ * Build the Express application.
+ *
+ * Every request passes through, in order:
+ *   1. securityHeaders  - safe browser headers, no caching of patient data
+ *   2. cors             - only the websites listed in CORS_ORIGINS may call the API from a browser
+ *   3. express.json     - parses JSON bodies (max 100 kB)
+ *   4. the matching router below (each router adds its own sign-in and role checks)
+ *   5. notFound / errorHandler - any thrown error becomes { error, details } with the right status
+ *
+ * Express 5 passes errors thrown inside async handlers to errorHandler automatically,
+ * which is why route code can simply `throw badRequest(...)`.
+ *
+ * @returns {import('express').Express}
+ */
 function createApp() {
     const app = express();
     app.disable('x-powered-by');
@@ -17,6 +32,7 @@ function createApp() {
         res.json({ status: 'ok', time: new Date().toISOString() });
     });
 
+    // Routers: one file per area in src/routes
     app.use('/api/auth', require('./routes/auth'));
     app.use('/api/reference', require('./routes/reference'));
     app.use('/api/practitioner', require('./routes/practitioner'));

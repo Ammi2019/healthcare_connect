@@ -5,10 +5,18 @@ const pool = require('../../db/pool');
 const { config } = require('../config');
 const { unauthorized, forbidden } = require('../lib/errors');
 
+/**
+ * Create a signed sign-in token (JWT) holding the user id ("sub") and role.
+ * It expires after JWT_EXPIRES_IN (default 1 hour).
+ */
 function issueToken(user) {
     return jwt.sign({ sub: user.id, role: user.role }, config.jwtSecret, { expiresIn: config.jwtExpiresIn });
 }
 
+/**
+ * Middleware: the request must carry a valid token for an ACTIVE account.
+ * Sets req.user = { id, role, status, phone, email } for the handlers that follow.
+ */
 async function requireAuth(req, res, next) {
     const header = req.get('authorization') || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -25,6 +33,10 @@ async function requireAuth(req, res, next) {
     next();
 }
 
+/**
+ * Middleware factory: only the listed roles may continue. Use after requireAuth.
+ *   router.use(requireAuth, requireRole('verifier', 'admin'));
+ */
 const requireRole = (...roles) => (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) throw forbidden();
     next();
