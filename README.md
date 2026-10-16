@@ -48,6 +48,63 @@ Other commands:
 
 To change the database later, **add a new file** such as `db/migrations/006_add_xyz.sql`. Never edit a migration that has already been applied: the runner will refuse to continue.
 
+## 4. Run the API
+
+```
+npm install                 # once, to get the new API packages
+npm run admin:create -- --email you@example.com --password 'choose-a-long-password-1'
+npm run dev                 # starts http://localhost:4000 and restarts when you save
+```
+
+Your `.env` already has `JWT_SECRET` and `DATA_ENCRYPTION_KEY`. To make new ones, run `npm run secrets`.
+**Never change `DATA_ENCRYPTION_KEY` once real data exists**: stored national ID numbers would become unreadable.
+
+Check it works: open http://localhost:4000/api/health.
+
+### Test the API
+
+```
+npm test                    # fast checks, no database needed
+createdb healthcare_connect_test
+npm run test:api            # full journey against a real PostgreSQL test database (wiped each run)
+```
+
+### Endpoints
+
+Send `Authorization: Bearer <token>` (from register or login) on every endpoint marked with a role.
+Errors always look like `{ "error": "message", "details": { "field": "problem" } }`.
+
+| Area | Method and path | Who |
+| --- | --- | --- |
+| Health | `GET /api/health` | anyone |
+| Sign up | `POST /api/auth/register/patient`, `POST /api/auth/register/practitioner` | anyone |
+| Sign in | `POST /api/auth/login` `{ identifier: phone or email, password }` | anyone |
+| My account | `GET /api/auth/me`, `POST /api/auth/password`, `GET /api/auth/notifications` | signed in |
+| Reference | `GET /api/reference/cadres`, `/cadres/:code/equipment`, `/pledges/:regulator` | anyone |
+| Profile | `GET` / `PUT /api/practitioner/profile`, `GET /api/practitioner/readiness` | practitioner |
+| Documents | `GET` / `POST /api/practitioner/credentials` (file upload), `GET /credentials/:id/file` | practitioner |
+| Pledge | `GET /api/practitioner/pledge`, `POST /api/practitioner/pledge/sign` | practitioner |
+| Equipment | `GET /api/practitioner/equipment`, `PUT /api/practitioner/equipment/:itemId` (photo upload) | practitioner |
+| Availability | `GET` / `PUT /api/practitioner/availability` | practitioner |
+| Review queue | `GET /api/verification/queue`, `GET /api/verification/practitioners/:id` | verifier, admin |
+| Decisions | `POST /api/verification/credentials/:id/review`, `/equipment/:id/review`, `/practitioners/:id/review` | verifier, admin |
+| Documents | `GET /api/verification/files/credential/:id`, `/files/equipment/:id` (audited) | verifier, admin |
+| Search | `GET /api/practitioners/nearby?lat=&lng=&radius_km=&cadre=&home_visit=`, `GET /api/practitioners/:id` | anyone |
+| Admin | `POST /api/admin/staff`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit` | admin |
+
+### How the API protects data
+
+- Passwords are hashed with bcrypt. Sign-in uses signed tokens that expire after an hour, and suspension takes effect immediately, even for existing tokens.
+- Each area checks the user's role on the server. The database rules above still apply underneath, so even an API bug cannot book an unverified practitioner or open a file without consent.
+- National ID numbers are encrypted (AES-256-GCM) before they are stored. The practitioner sees them masked; only verifiers see them in full.
+- Uploads must be PDF, JPEG or PNG, up to 10 MB, and the file content must match its type. Files get random names and are stored privately, never as public links.
+- Sign-in, sign-up and search are rate limited. Sign-ins, document views, reviews and status changes are written to the audit log, which cannot be edited.
+- Search shows only bookable practitioners, at about 1 km precision, with no phone number or exact location.
+
+### Still to build
+
+Bookings and consent, patient file and encounters (ICD-10/ICD-11 diagnoses), chat, live location, SOS, payments, ratings and complaints. The database for all of these is ready.
+
 ## What is in the database
 
 | Area | Tables |
