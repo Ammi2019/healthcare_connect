@@ -10,7 +10,7 @@ export function BookingCard({ b }: { b: WorkerBooking }) {
             accessibilityLabel={`${VISIT_TYPE[b.type]} with ${b.patient.name}, ${formatDateTime(b.starts_at)}, ${BOOKING_STATUS[b.status]}`}>
             <Badge tone={statusTone(b.status)} text={b.status === 'requested' ? 'New request' : BOOKING_STATUS[b.status]} />
             <Body style={{ fontWeight: '600', marginTop: 6 }}>{formatDateTime(b.starts_at)}</Body>
-            <Small>{VISIT_TYPE[b.type]} · {b.patient.name}{b.patient.age !== null ? `, ${b.patient.age} y` : ''}{b.visit?.distance_km ? ` · ${b.visit.distance_km} km away` : ''}</Small>
+            <Small>{VISIT_TYPE[b.type]} · {b.patient.name} ({b.patient.number}){b.patient.age !== null ? `, ${b.patient.age} y` : ''}{b.visit?.distance_km ? ` · ${b.visit.distance_km} km away` : ''}</Small>
             {b.reason ? <Small muted={false}>“{b.reason}”</Small> : null}
         </Card>
     );

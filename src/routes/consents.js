@@ -18,7 +18,7 @@ router.use(requireAuth, requireRole('patient', 'practitioner'));
 
 const CONSENT_SQL = `
     SELECT c.id, c.scope, c.booking_id, c.granted_at, c.withdrawn_at,
-           c.patient_id, pa.full_name AS patient_name,
+           c.patient_id, pa.patient_number, pa.full_name AS patient_name,
            c.practitioner_id, pp.full_name AS practitioner_name, cd.name AS cadre_name,
            b.starts_at AS booking_starts_at, b.status AS booking_status,
            can_access_patient_file(c.practitioner_id, c.patient_id) AS file_open_now

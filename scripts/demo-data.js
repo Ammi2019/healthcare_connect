@@ -85,10 +85,15 @@ async function verifiedPractitioner(db, hash, adminId, { phone, name, cadre, reg
             fee: 120, home: false, slots: [...weekdays, 6].map(d => [d, '14:00', '17:00']),
         });
 
+        // Towns used by the demo patient (a real town list grows as patients add theirs)
+        await db.query(`INSERT INTO towns (district_id, name) SELECT id, 'Chipata' FROM districts WHERE name = 'Chipata' ON CONFLICT DO NOTHING`);
         const { rows: [grace] } = await db.query(
             `INSERT INTO users (phone, email, password_hash, role, status) VALUES ('+260961000001', 'grace@demo.zm', $1, 'patient', 'active') RETURNING id`, [hash]);
         const { rows: [gp] } = await db.query(
-            `INSERT INTO patients (user_id, full_name, date_of_birth, sex, phone, created_by) VALUES ($1, 'Grace Tembo', '1990-05-01', 'female', '+260961000001', $1) RETURNING id`, [grace.id]);
+            `INSERT INTO patients (user_id, full_name, date_of_birth, sex, phone, district_id, town_id, created_by)
+             SELECT $1, 'Grace Tembo', '1990-05-01', 'female', '+260961000001', d.id,
+                    (SELECT id FROM towns WHERE district_id = d.id AND name = 'Chipata'), $1
+             FROM districts d WHERE d.name = 'Chipata' RETURNING id`, [grace.id]);
         const { rows: [gf] } = await db.query(
             `INSERT INTO patient_files (patient_id, allergies, chronic_conditions, updated_by) VALUES ($1, 'Penicillin (rash)', 'None', $2) RETURNING id`, [gp.id, mary]);
 

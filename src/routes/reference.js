@@ -30,6 +30,20 @@ router.get('/pledges/:regulator', async (req, res) => {
     res.json({ pledge: rows[0] });
 });
 
+// GET /api/reference/locations  -> the 10 provinces, each with its districts (and NRC code where known)
+router.get('/locations', async (req, res) => {
+    const { rows } = await pool.query(
+        `SELECT pr.id, pr.name, json_agg(json_build_object('id', d.id, 'name', d.name, 'nrc_code', d.nrc_code) ORDER BY d.name) AS districts
+         FROM provinces pr JOIN districts d ON d.province_id = pr.id GROUP BY pr.id ORDER BY pr.name`);
+    res.json({ provinces: rows });
+});
+
+// GET /api/reference/districts/:id/towns  -> towns already named in this district
+router.get('/districts/:id/towns', async (req, res) => {
+    const { rows } = await pool.query('SELECT id, name FROM towns WHERE district_id = $1 ORDER BY name', [Number(req.params.id) || 0]);
+    res.json({ towns: rows });
+});
+
 // GET /api/reference/assessment-modules  -> SmartCare-style modules and their fields
 router.get('/assessment-modules', async (req, res) => {
     const { rows } = await pool.query(

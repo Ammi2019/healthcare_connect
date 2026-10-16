@@ -110,7 +110,7 @@ app/
     │   ├── practitioner/[id].tsx, booking/[id].tsx, visit/[id].tsx
     │   ├── access-log.tsx, shares.tsx, notifications.tsx
     │   └── shared/[token].tsx   public page for share-link recipients
-    ├── components/       VisitRecord (used by My file and the shared page)
+    ├── components/       VisitRecord (used by My file and the shared page), LocationPicker (province → district → town)
     ├── lib/
     │   ├── api.ts        calls the API, sends the sign-in token, turns errors into messages per field
     │   ├── auth.tsx      who is signed in (useAuth)
@@ -120,13 +120,16 @@ app/
     │   └── config.ts     API address
     └── ui/
         ├── theme.ts      colours (light and dark mode), spacing
-        └── components.tsx  Screen, Button, Field, Choice, Card, Badge, Notice ...
+        ├── components.tsx  Screen, Button, Field, Choice, Card, Badge, Notice ...
+        ├── DateField.tsx   calendar date picker (.web.tsx for browsers)
+        └── Select.tsx      searchable dropdown
 ```
 
 **Design choices**
 
 - **No UI library.** The app stays small on mobile data.
 - **Dark mode** follows the phone's setting.
+- **Where the patient lives is picked from dropdowns**: province, then district, then town (`ui/Select.tsx`, a searchable list that works the same on phones and the web). If the town is not listed, the patient types it and it is added for the next person. The district gives the patient number its ending, e.g. `HC000001-64` for Chingola.
 - **Dates are picked from a calendar.** The system calendar is used on Android and iPhone (`@react-native-community/datetimepicker`), and the browser's own calendar on the web (`ui/DateField.web.tsx`).
 - **Health-worker types come from the database** (`/reference/cadres`), so adding a cadre there shows it in the app with no code change.
 - **Large touch targets** (48 px), screen-reader labels on every button, and a comfortable reading width on tablets and computers.

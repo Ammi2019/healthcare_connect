@@ -27,7 +27,7 @@ const LIVE = ['confirmed', 'in_progress'];   // contact details and the exact pi
 // One query used by every endpoint, so both sides always see consistent data.
 const BOOKING_SQL = `
     SELECT b.*,
-           pa.full_name AS patient_name, pa.sex AS patient_sex, pa.date_of_birth AS patient_dob,
+           pa.full_name AS patient_name, pa.patient_number, pa.sex AS patient_sex, pa.date_of_birth AS patient_dob,
            COALESCE(pa.phone, pu.phone) AS patient_phone, pa.user_id AS patient_user_id,
            pp.full_name AS practitioner_name, c.name AS cadre_name, pp.practice_address,
            prac.phone AS practitioner_phone,
@@ -64,7 +64,7 @@ function shape(b, side) {
         checkin_at: b.checkin_at, checkout_at: b.checkout_at, cancel_reason: b.cancel_reason
     };
     if (side === 'patient') {
-        out.patient = { id: b.patient_id, name: b.patient_name };
+        out.patient = { id: b.patient_id, number: b.patient_number, name: b.patient_name };
         out.practitioner = { id: b.practitioner_id, name: b.practitioner_name, cadre: b.cadre_name };
         if (live) {
             out.practitioner.phone = b.practitioner_phone;
@@ -72,7 +72,7 @@ function shape(b, side) {
         }
         if (b.type === 'home') out.visit = { latitude: b.visit_latitude, longitude: b.visit_longitude, landmarks: b.visit_landmarks };
     } else {
-        out.patient = { id: b.patient_id, name: b.patient_name, sex: b.patient_sex, age: ageFrom(b.patient_dob) };
+        out.patient = { id: b.patient_id, number: b.patient_number, name: b.patient_name, sex: b.patient_sex, age: ageFrom(b.patient_dob) };
         if (b.type === 'home') {
             out.visit = { distance_km: b.visit_distance_km };   // how far, before deciding to accept
             if (live) Object.assign(out.visit, { latitude: b.visit_latitude, longitude: b.visit_longitude, landmarks: b.visit_landmarks });

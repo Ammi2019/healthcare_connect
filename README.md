@@ -54,7 +54,7 @@ Open `.env` and replace `YOUR_MAC_USERNAME` with your Mac username (run `whoami`
 ```
 npm run db:migrate   # create all tables, rules and functions
 npm run db:seed      # load cadres, equipment checklist and pledges
-npm run db:test      # check every rule works (changes nothing)
+npm run db:test      # check every rule works (on the separate test database)
 ```
 
 Other commands:
@@ -117,8 +117,9 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | My file (patient holds it) | `GET /api/my-file`, `/export`, `/access-log`; `GET /api/my-file/requests`, `POST …/requests/:id/approve` `{ scope? }`, `…/decline`; `GET` / `POST /api/my-file/shares`, `POST …/shares/:id/revoke` (add `?patient_id=` to act for a dependant) | patient (or guardian) |
 | Assessment | `POST /api/encounters` `{ booking_id, module_code }`, `GET` / `PUT /api/encounters/:id`, `POST …/vitals`, `PUT …/triage`, `POST` / `DELETE …/diagnoses`, `POST …/sign`, `POST …/amendments` | practitioner (authorised by the patient) |
 | Patient file | `GET` / `PUT /api/patients/:patientId/file` | practitioner (authorised by the patient) |
-| Reference | `GET /api/reference/assessment-modules`, `GET /api/reference/triage` | anyone |
-| Admin files | `GET /api/admin/patients?q=`, `GET /api/admin/patients/:id/file`, `GET` / `POST /api/admin/patients/:id/shares`, `POST /api/admin/shares/:id/revoke` | admin |
+| Reference | `GET /api/reference/assessment-modules`, `GET /api/reference/triage`, `GET /api/reference/locations` (provinces with their districts), `GET /api/reference/districts/:id/towns` | anyone |
+| Districts | `GET /api/admin/districts` (with patient counts), `PUT /api/admin/districts/:id` `{nrc_code}` to enter a district's NRC code | admin |
+| Admin files | `GET /api/admin/patients?q=` (patient number such as `HC000001-64`, name or phone), `GET /api/admin/patients/:id/file`, `GET` / `POST /api/admin/patients/:id/shares`, `POST /api/admin/shares/:id/revoke` | admin |
 | Share link | `GET /api/shared/:token` | anyone holding the link |
 | Admin | `POST /api/admin/staff`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit` | admin |
 
@@ -189,6 +190,7 @@ These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/t
 - A practitioner is **bookable** only when approved and every essential equipment item for their cadre is approved and in date.
 - Only an approved practitioner **with the patient's consent** can open or add to a patient's file. Access ends when consent is withdrawn or the licence lapses.
 - A **signed encounter** (and its vitals, diagnoses and attachments) can never be edited or deleted. Corrections go in `encounter_amendments`, which are also permanent.
+- Every patient gets a permanent **patient number** such as `HC000001-64`: a national six-digit count plus their home district's NRC code (64 = Chingola). Districts whose code is not entered yet give `-00`, which changes to the code once an administrator enters it; nothing else about a number can ever change, and numbers are never reused (`008_patient_numbers.sql`).
 - A practitioner cannot have two **overlapping bookings**. A home visit needs a pinned location.
 - A booking follows a fixed path: requested → confirmed → in progress → completed, or cancelled / no-show. A visit can only start with a check-in and end with a check-out, a cancellation needs a reason, and closed bookings can't be reopened, changed or deleted (`006_booking_rules.sql`).
 - **Consent** can only be created by the patient or their guardian **approving a practitioner's request**, only for an approved practitioner, and can only be withdrawn, never edited or deleted. A decided request can't be changed (`007_assessment_and_file_access.sql`).

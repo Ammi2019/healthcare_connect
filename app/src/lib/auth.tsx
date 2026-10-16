@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api, setApiToken, setSignedOutHandler, type User } from './api';
 import { clearToken, loadToken, saveToken } from './storage';
 
-type Me = { user: User; patient?: { id: string; full_name: string; date_of_birth: string | null; sex: string } | null; unread_notifications: number };
+type Me = { user: User; patient?: { id: string; patient_number: string; full_name: string; date_of_birth: string | null; sex: string; province: string | null; district: string | null; town: string | null } | null; unread_notifications: number };
 
 type AuthValue = {
     ready: boolean;                 // false while the saved session is being checked

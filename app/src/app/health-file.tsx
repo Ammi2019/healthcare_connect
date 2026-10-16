@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Platform, Share, View } from 'react-native';
 import { api, type PatientFile } from '@/lib/api';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime, placeText } from '@/lib/format';
 import { useApi } from '@/lib/useApi';
 import { VisitRecord } from '@/components/VisitRecord';
 import { Button, Card, Heading, Loading, Notice, Row, Screen, Small, Title } from '@/ui/components';
@@ -18,7 +18,7 @@ const SUMMARY: [string, string][] = [
 
 /** A plain-text copy of the file, for sharing from a phone. */
 function asText(f: PatientFile): string {
-    const lines = [`HEALTH FILE: ${f.patient.full_name}`, `Date of birth: ${f.patient.date_of_birth ? formatDate(f.patient.date_of_birth) : '-'}  Sex: ${f.patient.sex}`, ''];
+    const lines = [`HEALTH FILE: ${f.patient.full_name} (${f.patient.patient_number})`, `Date of birth: ${f.patient.date_of_birth ? formatDate(f.patient.date_of_birth) : '-'}  Sex: ${f.patient.sex}`, `Lives in: ${placeText(f.patient)}`, ''];
     for (const [k, label] of SUMMARY) if (f.standing_history?.[k]) lines.push(`${label}: ${f.standing_history[k]}`);
     for (const e of f.encounters) {
         lines.push('', `--- ${formatDateTime(e.encounter_at)} · ${e.module_name} · ${e.practitioner_name} (${e.cadre_name})`);
@@ -60,8 +60,10 @@ export default function HealthFile() {
             {note ? <Notice tone="success" text={note} /> : null}
             <Title>{f.patient.full_name}</Title>
             <Card>
+                <Row label="Patient number" value={f.patient.patient_number} />
                 <Row label="Date of birth" value={f.patient.date_of_birth ? `${formatDate(f.patient.date_of_birth)} (${f.patient.age_years} years)` : '—'} />
                 <Row label="Sex" value={f.patient.sex === 'female' ? 'Female' : f.patient.sex === 'male' ? 'Male' : f.patient.sex} />
+                <Row label="Lives in" value={placeText(f.patient)} />
                 {f.patient.phone ? <Row label="Phone" value={f.patient.phone} /> : null}
             </Card>
 

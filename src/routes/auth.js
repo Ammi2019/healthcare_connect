@@ -36,16 +36,29 @@ router.post('/register/patient', signupLimit, async (req, res) => {
     const date_of_birth = v.date('date_of_birth', { required: true, notFuture: true, label: 'Date of birth' });
     // Male or female: needed to pick the right assessment (e.g. Antenatal) and triage
     const sex = v.oneOf('sex', ['female', 'male'], { required: true, label: 'Sex' });
+    // Where the patient lives: district (from the list) and town (from the list, or a new name)
+    const district_id = v.number('district_id', { required: true, integer: true, min: 1, label: 'District' });
+    const town_id = v.number('town_id', { integer: true, min: 1, label: 'Town' });
+    const town_name = v.string('town_name', { max: 80, min: 2, label: 'Town' });
+    if (!town_id && !town_name) v.fail('town_id', 'Choose your town, or type its name.');
     v.done();
+    const { rows: [district] } = await pool.query('SELECT id FROM districts WHERE id = $1', [district_id]);
+    if (!district) throw badRequest('Please correct the highlighted fields.', { district_id: 'Choose a district from the list.' });
 
     const hash = await bcrypt.hash(password, BCRYPT_COST);
     const user = await transaction(async db => {
         const { rows: [u] } = await db.query(
             `INSERT INTO users (phone, email, password_hash, role, status) VALUES ($1, $2, $3, 'patient', 'active')
              RETURNING id, role, status, phone, email`, [phone, email, hash]);
+        // A typed town is added to the district's list (or matched to an existing one, any case)
+        const town = town_id || (await db.query(
+            `INSERT INTO towns (district_id, name, added_by) VALUES ($1, $2, $3)
+             ON CONFLICT (district_id, lower(btrim(name))) DO UPDATE SET name = towns.name RETURNING id`,
+            [district_id, town_name, u.id])).rows[0].id;
+        // The database gives the patient number (HC000001-64) from the district
         const { rows: [p] } = await db.query(
-            `INSERT INTO patients (user_id, full_name, date_of_birth, sex, phone, created_by)
-             VALUES ($1, $2, $3, $4, $5, $1) RETURNING id`, [u.id, full_name, date_of_birth, sex, phone]);
+            `INSERT INTO patients (user_id, full_name, date_of_birth, sex, phone, district_id, town_id, created_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $1) RETURNING id`, [u.id, full_name, date_of_birth, sex, phone, district_id, town]);
         await db.query('INSERT INTO patient_files (patient_id, updated_by) VALUES ($1, $2)', [p.id, u.id]);
         req.user = u;
         await audit(req, 'account.register', 'user', u.id, { role: 'patient' }, db);
@@ -121,7 +134,10 @@ router.get('/me', requireAuth, async (req, res) => {
         out.practitioner = rows[0] || null;
     }
     if (req.user.role === 'patient') {
-        const { rows } = await pool.query('SELECT id, full_name, date_of_birth, sex FROM patients WHERE user_id = $1', [req.user.id]);
+        const { rows } = await pool.query(
+            `SELECT p.id, p.patient_number, p.full_name, p.date_of_birth, p.sex, pr.name AS province, d.name AS district, t.name AS town
+             FROM patients p LEFT JOIN districts d ON d.id = p.district_id LEFT JOIN provinces pr ON pr.id = d.province_id
+             LEFT JOIN towns t ON t.id = p.town_id WHERE p.user_id = $1`, [req.user.id]);
         out.patient = rows[0] || null;
     }
     const { rows: [{ n }] } = await pool.query('SELECT count(*)::int AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL', [req.user.id]);

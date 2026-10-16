@@ -46,7 +46,7 @@ export default function BookingScreen() {
             <Card>
                 <Row label="Visit" value={VISIT_TYPE[b.type]} />
                 <Row label="With" value={`${b.practitioner.name} (${b.practitioner.cadre})`} />
-                <Row label="For" value={b.patient.name} />
+                <Row label="For" value={`${b.patient.name} (${b.patient.number})`} />
                 <Row label="Fee" value={money(b.fee)} />
                 {b.reason ? <Row label="Reason" value={b.reason} /> : null}
                 {b.visit?.landmarks ? <Row label="Landmarks" value={b.visit.landmarks} /> : null}

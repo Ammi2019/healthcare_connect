@@ -80,6 +80,31 @@ router.get('/audit', async (req, res) => {
     res.json({ entries: rows });
 });
 
+// ---------- Districts: NRC codes ----------
+// GET /api/admin/districts  -> every district, its NRC code (if entered) and how many patients live there
+router.get('/districts', async (req, res) => {
+    const { rows } = await pool.query(
+        `SELECT d.id, pr.name AS province, d.name, d.nrc_code, count(p.id)::int AS patients
+         FROM districts d JOIN provinces pr ON pr.id = d.province_id LEFT JOIN patients p ON p.district_id = d.id
+         GROUP BY d.id, pr.name ORDER BY pr.name, d.name`);
+    res.json({ districts: rows });
+});
+
+// PUT /api/admin/districts/:id  { nrc_code: "64" }
+// Enter a district's NRC code (from the Department of National Registration's list). Patient numbers
+// in that district ending "-00" take the code straight away. A code cannot be changed once set.
+router.put('/districts/:id', async (req, res) => {
+    const v = check(req.body);
+    const code = v.string('nrc_code', { required: true, pattern: /^[1-9][0-9]$/, label: 'NRC district code' });
+    v.done();
+    const { rows: [d] } = await pool.query('SELECT id, name, nrc_code FROM districts WHERE id = $1', [Number(req.params.id) || 0]);
+    if (!d) throw notFound('District not found.');
+    if (d.nrc_code === code) return res.json({ message: 'No change.' });
+    await pool.query('UPDATE districts SET nrc_code = $2 WHERE id = $1', [d.id, code]);
+    await audit(req, 'admin.district_code', 'district', d.id, { name: d.name, nrc_code: code });
+    res.json({ message: `${d.name} now uses code ${code}.` });
+});
+
 // ---------- Patient files ----------
 async function patientUser(patientId) {
     const { rows: [p] } = await pool.query('SELECT id, user_id FROM patients WHERE id = $1', [patientId]);
@@ -87,15 +112,16 @@ async function patientUser(patientId) {
     return p;
 }
 
-// GET /api/admin/patients?q=  -> find a patient by name or phone
+// GET /api/admin/patients?q=  -> find a patient by patient number (HC00001), name or phone
 router.get('/patients', async (req, res) => {
     const v = check(req.query);
     const q = v.string('q', { required: true, min: 2, max: 100, label: 'Search' });
     v.done();
     const { rows } = await pool.query(
-        `SELECT p.id, p.full_name, p.date_of_birth, p.sex, COALESCE(p.phone, u.phone) AS phone
+        `SELECT p.id, p.patient_number, p.full_name, p.date_of_birth, p.sex, COALESCE(p.phone, u.phone) AS phone
          FROM patients p LEFT JOIN users u ON u.id = p.user_id
-         WHERE p.full_name ILIKE '%' || $1 || '%' OR p.phone LIKE '%' || $1 || '%' OR u.phone LIKE '%' || $1 || '%'
+         WHERE upper(p.patient_number) = upper($1) OR p.full_name ILIKE '%' || $1 || '%'
+            OR p.phone LIKE '%' || $1 || '%' OR u.phone LIKE '%' || $1 || '%'
          ORDER BY p.full_name LIMIT 50`, [q]);
     await audit(req, 'admin.patient_search', null, null, { q });
     res.json({ patients: rows });

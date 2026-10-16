@@ -100,7 +100,7 @@ export type Booking = {
     status: 'requested' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled' | 'no_show';
     starts_at: string; ends_at: string; reason: string | null; fee: string | null; created_at: string;
     checkin_at: string | null; checkout_at: string | null; cancel_reason: string | null;
-    patient: { id: string; name: string };
+    patient: { id: string; number: string; name: string };
     practitioner: { id: string; name: string; cadre: string; phone?: string; practice_address?: string | null };
     visit?: { latitude: number | null; longitude: number | null; landmarks: string | null };
 };
@@ -130,7 +130,7 @@ export type Encounter = {
 };
 
 export type PatientFile = {
-    patient: { id: string; full_name: string; date_of_birth: string | null; sex: string; age_years: number | null; phone: string | null };
+    patient: { id: string; patient_number: string; full_name: string; date_of_birth: string | null; sex: string; age_years: number | null; phone: string | null; province: string | null; district: string | null; town: string | null };
     standing_history: Record<string, string | null> | null;
     encounters: Encounter[];
 };
@@ -160,7 +160,7 @@ export type PractitionerProfile = {
     consultation_fee: string | null; verification_status: string;
 };
 export type WorkerBooking = Omit<Booking, 'patient' | 'visit'> & {
-    patient: { id: string; name: string; sex: string; age: number | null; phone?: string };
+    patient: { id: string; number: string; name: string; sex: string; age: number | null; phone?: string };
     visit?: { distance_km: string | null; latitude?: number; longitude?: number; landmarks?: string | null };
     file_access?: boolean;
 };

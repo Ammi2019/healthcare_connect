@@ -59,6 +59,7 @@ export default function WorkBooking() {
             {msg ? <Notice tone={msg.tone} text={msg.text} /> : null}
 
             <Card>
+                <Row label="Patient number" value={b.patient.number} />
                 <Row label="Patient" value={`${b.patient.name}${b.patient.age !== null ? `, ${b.patient.age} years` : ''}, ${b.patient.sex}`} />
                 <Row label="Visit" value={VISIT_TYPE[b.type]} />
                 <Row label="Fee" value={money(b.fee)} />

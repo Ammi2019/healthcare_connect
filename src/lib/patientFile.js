@@ -14,10 +14,13 @@ const { notFound } = require('./errors');
  */
 async function buildPatientFile(patientId, { draftsBy = null } = {}) {
     const { rows: [patient] } = await pool.query(
-        `SELECT p.id, p.full_name, p.date_of_birth, p.sex, p.phone, p.address_text, p.home_landmarks,
+        `SELECT p.id, p.patient_number, p.full_name, p.date_of_birth, p.sex, p.phone, p.address_text, p.home_landmarks,
                 p.next_of_kin_name, p.next_of_kin_phone, p.created_at,
+                pr.name AS province, d.name AS district, t.name AS town,
                 date_part('year', age(p.date_of_birth))::int AS age_years
-         FROM patients p WHERE p.id = $1`, [patientId]);
+         FROM patients p LEFT JOIN districts d ON d.id = p.district_id LEFT JOIN provinces pr ON pr.id = d.province_id
+         LEFT JOIN towns t ON t.id = p.town_id
+         WHERE p.id = $1`, [patientId]);
     if (!patient) throw notFound('Patient not found.');
 
     const { rows: [standing] } = await pool.query(

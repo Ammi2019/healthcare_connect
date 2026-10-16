@@ -231,16 +231,27 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
         });
 
         await step('patient registers with a file, and is kept out of practitioner and verifier areas', async () => {
-            let r = await call('POST', '/auth/register/patient', { json: { full_name: 'Grace Tembo', email: 'grace@test.zm', password: 'Patient-pass-1', sex: 'other' } });
+            let r = await call('GET', '/reference/locations');
+            assert.strictEqual(r.data.provinces.length, 10);
+            const districts = Object.fromEntries(r.data.provinces.flatMap(p => p.districts).map(d => [d.name, d]));
+            assert.strictEqual(Object.keys(districts).length, 116, 'all 116 districts');
+            assert.strictEqual(districts.Chingola.nrc_code, '64');
+            S.district = districts;
+            r = await call('POST', '/auth/register/patient', { json: { full_name: 'Grace Tembo', email: 'grace@test.zm', password: 'Patient-pass-1', sex: 'other' } });
             assert.strictEqual(r.status, 400, 'sex must be male or female, and date of birth is required');
-            assert.ok(r.data.details.sex && r.data.details.date_of_birth, JSON.stringify(r.data.details));
-            r = await call('POST', '/auth/register/patient', { json: { full_name: 'Grace Tembo', email: 'grace@test.zm', password: 'Patient-pass-1', date_of_birth: '1990-05-01', sex: 'female' } });
+            assert.ok(r.data.details.sex && r.data.details.date_of_birth && r.data.details.district_id && r.data.details.town_id, JSON.stringify(r.data.details));
+            r = await call('POST', '/auth/register/patient', { json: { full_name: 'Grace Tembo', email: 'grace@test.zm', password: 'Patient-pass-1', date_of_birth: '1990-05-01', sex: 'female',
+                district_id: S.district.Chipata.id, town_name: 'Kapata' } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.patient = r.data.token;
             const { rows } = await pool.query(`SELECT f.id FROM patient_files f JOIN patients p ON p.id = f.patient_id JOIN users u ON u.id = p.user_id WHERE u.email = 'grace@test.zm'`);
             assert.strictEqual(rows.length, 1, 'patient file created');
             assert.strictEqual((await call('GET', '/practitioner/profile', { token: S.patient })).status, 403);
             assert.strictEqual((await call('GET', '/verification/queue', { token: S.patient })).status, 403);
             r = await call('GET', '/auth/me', { token: S.patient }); assert.strictEqual(r.data.patient.full_name, 'Grace Tembo');
+            assert.strictEqual(r.data.patient.patient_number, 'HC000001-00', 'first patient; Chipata has no NRC code entered yet');
+            assert.deepStrictEqual([r.data.patient.province, r.data.patient.district, r.data.patient.town], ['Eastern Province', 'Chipata', 'Kapata']);
+            r = await call('GET', `/reference/districts/${S.district.Chipata.id}/towns`);
+            assert.deepStrictEqual(r.data.towns.map(t => t.name), ['Kapata'], 'a typed town is offered to the next person');
         });
 
         // ---------- Bookings and consent ----------
@@ -488,6 +499,7 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.ok(!link.includes(stored.token_hash), 'only the hash is stored');
             r = await call('GET', link); assert.strictEqual(r.status, 200); assert.strictEqual(r.data.views_left, 1);
             assert.strictEqual(r.data.file.patient.full_name, 'Grace Tembo');
+            assert.strictEqual(r.data.file.patient.patient_number, 'HC000001-00');
             r = await call('GET', link); assert.strictEqual(r.data.views_left, 0);
             assert.strictEqual((await call('GET', link)).status, 404, 'used up');
             assert.strictEqual((await call('GET', '/shared/not-a-real-token-not-a-real-token-123456')).status, 404);
@@ -503,6 +515,21 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual((await call('GET', `/admin/patients/${S.patientId}/file`, { token: S.verifier })).status, 403);
             let r = await call('GET', '/admin/patients?q=Tembo', { token: S.admin });
             assert.strictEqual(r.data.patients.length, 2);
+            assert.match(r.data.patients.find(p => p.full_name === 'Chanda Tembo').patient_number, /^HC\d{6}-00$/, 'a child added later is numbered too');
+            r = await call('GET', '/admin/patients?q=hc000001-00', { token: S.admin });
+            assert.strictEqual(r.data.patients[0].full_name, 'Grace Tembo', 'find by patient number, any case');
+            await assert.rejects(pool.query(`UPDATE patients SET patient_number = 'HC999999-00' WHERE patient_number = 'HC000001-00'`), /cannot be changed/);
+            // Entering a district's NRC code fills it in on that district's "-00" numbers (35 is a TEST value, not Chipata's real code)
+            r = await call('PUT', `/admin/districts/${S.district.Chipata.id}`, { token: S.admin, json: { nrc_code: '64' } });
+            assert.strictEqual(r.status, 409, 'Chingola already uses 64');
+            r = await call('PUT', `/admin/districts/${S.district.Chipata.id}`, { token: S.admin, json: { nrc_code: '35' } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            r = await call('GET', '/auth/me', { token: S.patient });
+            assert.strictEqual(r.data.patient.patient_number, 'HC000001-35', 'suffix filled in, six digits unchanged');
+            r = await call('PUT', `/admin/districts/${S.district.Chipata.id}`, { token: S.admin, json: { nrc_code: '36' } });
+            assert.strictEqual(r.status, 409, 'a code cannot be changed once set');
+            r = await call('GET', '/admin/districts', { token: S.admin });
+            assert.strictEqual(r.data.districts.find(d => d.name === 'Chipata').patients, 1);
             r = await call('GET', `/admin/patients/${S.patientId}/file`, { token: S.admin });
             assert.strictEqual(r.status, 200, 'no consent or reason needed');
             assert.strictEqual(r.data.file.encounters.length, 1);
@@ -577,7 +604,12 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
         });
 
         await step('other people cannot see or touch a booking', async () => {
-            let r = await call('POST', '/auth/register/patient', { json: { full_name: 'Peter Zulu', phone: '0961000002', password: 'Patient-pass-2', sex: 'male', date_of_birth: '1985-03-10' } });
+            let r = await call('POST', '/auth/register/patient', { json: { full_name: 'Peter Zulu', phone: '0961000002', password: 'Patient-pass-2', sex: 'male', date_of_birth: '1985-03-10',
+                district_id: S.district.Chingola.id, town_name: 'Nchanga' } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data));
+            const me = await call('GET', '/auth/me', { token: r.data.token });
+            assert.match(me.data.patient.patient_number, /^HC\d{6}-64$/, 'Chingola patients end in -64');
+            r = await call('POST', '/auth/login', { json: { identifier: '0961000002', password: 'Patient-pass-2' } });
             const other = r.data.token;
             r = await call('GET', `/bookings/${S.booking}`, { token: other });
             assert.strictEqual(r.status, 404);

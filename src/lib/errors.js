@@ -33,7 +33,8 @@ const UNIQUE_MESSAGES = {
     consents_one_per_booking: 'Access for this visit has already been given.',
     file_access_requests_one_pending: 'You already have a request waiting for the patient.',
     encounters_booking_id_key: 'An assessment has already been started for this booking.',
-    diagnoses_one_primary: 'This encounter already has a primary diagnosis.'
+    diagnoses_one_primary: 'This encounter already has a primary diagnosis.',
+    districts_nrc_code_key: 'Another district already uses that NRC code.'
 };
 
 // Translate a PostgreSQL error into an HttpError, or return null if it is not a known kind.

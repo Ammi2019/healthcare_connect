@@ -53,3 +53,8 @@ export const cadreName = (code: string) => CADRE[code] || code.replace(/_/g, ' '
 /** Badge colour for a booking status. */
 export const statusTone = (s: string): 'success' | 'warning' | 'info' | 'neutral' =>
     s === 'confirmed' || s === 'in_progress' ? 'success' : s === 'requested' ? 'warning' : s === 'completed' ? 'info' : 'neutral';
+
+/** "Nchanga, Chingola, Copperbelt Province", leaving out any part not recorded. */
+export function placeText(p: { town?: string | null; district?: string | null; province?: string | null }) {
+    return [p.town, p.district, p.province].filter(Boolean).join(', ') || 'Not recorded';
+}

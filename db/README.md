@@ -11,14 +11,16 @@ db/
 │   ├── 004_engagement.sql
 │   ├── 005_rules.sql
 │   ├── 006_booking_rules.sql
-│   └── 007_assessment_and_file_access.sql
+│   ├── 007_assessment_and_file_access.sql
+│   └── 008_patient_numbers.sql  provinces/districts/towns and patient numbers
 ├── seeds/
 │   ├── 001_reference_data.sql   cadres, equipment checklist, pledge texts
-│   └── 002_assessment_modules.sql  SmartCare-style assessment modules (drafts)
+│   ├── 002_assessment_modules.sql  SmartCare-style assessment modules (drafts)
+│   └── 003_locations.sql        10 provinces, 116 districts, known NRC district codes
 ├── tests/
-│   └── rules_test.sql           proves every rule in 005_rules.sql
+│   └── rules_test.sql           proves every rule in 005_rules.sql (runs on the empty test database)
 ├── migrate.js           migration runner (npm run db:migrate / db:seed / db:status / db:reset)
-├── run-tests.js         runs db/tests/*.sql (npm run db:test)
+├── run-tests.js         rebuilds the test database and runs db/tests/*.sql (npm run db:test)
 └── pool.js              shared connection pool used by the API
 ```
 
@@ -32,6 +34,7 @@ db/
 | `004_engagement.sql` | `messages` (chat, always tied to a booking), `location_shares`, `safety_contacts`, `sos_alerts`, `payments`, `reviews`, `complaints`. |
 | `005_rules.sql` | The business rules as SQL functions, a view and triggers. See below. |
 | `006_booking_rules.sql` | Booking lifecycle and consent rules, and `practitioner_free_slots`. See below. |
+| `008_patient_numbers.sql` | Locations: `provinces`, `districts` (with `nrc_code`, the two-digit district code used on NRCs), `towns` (grown as people name them), and `patients.district_id` / `town_id`. Patient numbers such as `HC000001-64`: `HC`, a six-digit national count (so every number is unique on its own), and the home district's NRC code (`-64` = Chingola). See *Patient numbers* below. |
 | `007_assessment_and_file_access.sql` | Access requests, consent only by approving a request, WHO ETAT triage, administrator access, share links, SmartCare-style assessment structure (vitals additions, histories, modules). See below. |
 
 ## The rules (005_rules.sql)
@@ -100,7 +103,7 @@ requested ──► confirmed ──► in_progress ──► completed
 | `npm run db:migrate` | Apply new migrations |
 | `npm run db:seed` | Load or refresh reference data (safe to repeat) |
 | `npm run db:status` | List applied and pending migrations |
-| `npm run db:test` | Run `db/tests/*.sql`. Each test rolls itself back, so nothing changes. Needs `psql` |
+| `npm run db:test` | Rebuild the **test** database (`TEST_DATABASE_URL`) and run `db/tests/*.sql` on it. Your development data is not touched. Needs `psql` |
 | `npm run db:reset` | **Development only**: drop everything, migrate and seed again |
 
 ## Using the pool in code
@@ -111,3 +114,15 @@ const { rows } = await pool.query('SELECT * FROM cadres WHERE code = $1', [code]
 ```
 
 Always pass values as `$1, $2…` parameters. Never build SQL by joining strings: that is how SQL injection happens.
+
+## Patient numbers (008_patient_numbers.sql)
+
+Format: `HC` + six digits + `-` + district NRC code, for example **`HC000001-64`** (Chingola).
+
+- The six digits come from one national sequence, so the number is unique even without the suffix. After `HC999999` it simply grows (`HC1000000-64`).
+- The suffix is the two-digit district code printed on NRCs (first digit = province, second = district), taken from the district the patient chose when signing up.
+- **Only codes confirmed from reliable sources are loaded** (`seeds/003_locations.sql`): Lusaka `11`, Ndola `61`, Chingola `64`, Mongu `82`. No complete official list is published online, so the rest must be entered by an administrator from the Department of National Registration, Passport and Citizenship's list: `PUT /api/admin/districts/:id` with `{"nrc_code": "NN"}`.
+- A patient in a district whose code is not entered yet gets **`-00`**. When the code is entered, the database changes those patients' `-00` to the code automatically. That is the only change ever allowed: otherwise a number can never be edited or reused, and a district code, once set, cannot be changed (two districts can't share a code either).
+- A number is used up even if registration fails part-way, so there can be gaps in the sequence. That is normal.
+
+Towns: there is no official national list, so `towns` starts empty. When a patient types a town that is not listed, it is added to that district (case and spaces are ignored when checking for duplicates) and offered to the next person.

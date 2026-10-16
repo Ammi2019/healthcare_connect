@@ -75,7 +75,7 @@ export default function MyFile() {
 
             <Card onPress={() => router.push('/health-file')} accessibilityLabel="Open my full health file">
                 <Badge tone="info" text="Yours to keep" />
-                <Body style={{ fontWeight: '600', marginTop: 6 }}>My health file</Body>
+                <Body style={{ fontWeight: '600', marginTop: 6 }}>My health file{file.data ? ` · ${file.data.file.patient.patient_number}` : ''}</Body>
                 <Small>Your details, health summary and every signed visit record. Read, print or share it.</Small>
                 <Small muted={false}>Open my full file ›</Small>
             </Card>

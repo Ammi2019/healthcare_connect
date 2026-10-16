@@ -2,7 +2,7 @@
 // The API checks the authorisation on every opening and records it in the patient's access log.
 import { useLocalSearchParams } from 'expo-router';
 import { type PatientFile } from '@/lib/api';
-import { formatDate } from '@/lib/format';
+import { formatDate, placeText } from '@/lib/format';
 import { useApi } from '@/lib/useApi';
 import { VisitRecord } from '@/components/VisitRecord';
 import { Card, Heading, Loading, Notice, Row, Screen, Title } from '@/ui/components';
@@ -24,8 +24,10 @@ export default function WorkPatientFile() {
             <Notice text="Opened with the patient's permission. This opening is recorded in their access log." />
             <Title>{f.patient.full_name}</Title>
             <Card>
+                <Row label="Patient number" value={f.patient.patient_number} />
                 <Row label="Date of birth" value={f.patient.date_of_birth ? `${formatDate(f.patient.date_of_birth)} (${f.patient.age_years} y)` : '—'} />
                 <Row label="Sex" value={f.patient.sex} />
+                <Row label="Lives in" value={placeText(f.patient)} />
                 {SUMMARY.map(([k, label]) => <Row key={k} label={label} value={f.standing_history?.[k] || 'Not recorded'} />)}
             </Card>
             <Heading>Visits ({f.encounters.length})</Heading>
