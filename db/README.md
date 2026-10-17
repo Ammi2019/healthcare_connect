@@ -12,7 +12,8 @@ db/
 │   ├── 005_rules.sql
 │   ├── 006_booking_rules.sql
 │   ├── 007_assessment_and_file_access.sql
-│   └── 008_patient_numbers.sql  provinces/districts/towns and patient numbers
+│   ├── 008_patient_numbers.sql  provinces/districts/towns and patient numbers
+│   └── 009_document_checks.sql  scans and council checks of health workers' documents
 ├── seeds/
 │   ├── 001_reference_data.sql   cadres, equipment checklist, pledge texts
 │   ├── 002_assessment_modules.sql  SmartCare-style assessment modules (drafts)
@@ -35,6 +36,7 @@ db/
 | `005_rules.sql` | The business rules as SQL functions, a view and triggers. See below. |
 | `006_booking_rules.sql` | Booking lifecycle and consent rules, and `practitioner_free_slots`. See below. |
 | `008_patient_numbers.sql` | Locations: `provinces`, `districts` (with `nrc_code`, the two-digit district code used on NRCs), `towns` (grown as people name them), and `patients.district_id` / `town_id`. Patient numbers such as `HC000001-64`: `HC`, a six-digit national count (so every number is unique on its own), and the home district's NRC code (`-64` = Chingola). See *Patient numbers* below. |
+| `009_document_checks.sql` | `credential_checks`: every automatic scan of a document (what was read and whether it matches the profile) and every check with the council (automatic register check, or recorded by a reviewer with method and reference). Kept permanently. `credentials.approval_basis`: a practising licence can only be approved as `council` (needs a council check saying valid) or `document` (the reviewer examined it). |
 | `007_assessment_and_file_access.sql` | Access requests, consent only by approving a request, WHO ETAT triage, administrator access, share links, SmartCare-style assessment structure (vitals additions, histories, modules). See below. |
 
 ## The rules (005_rules.sql)

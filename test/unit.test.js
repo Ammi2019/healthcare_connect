@@ -142,3 +142,25 @@ test('HTTP layer: auth, roles, validation, headers, CORS, rate limit', async t =
     for (let i = 0; i < 11; i++) last = await login('ratelimit@example.com', 'wrong-password-1');
     assert.strictEqual(last.status, 429, 'login is rate limited');
 });
+
+// ---------- Reading documents (src/lib/documentScan.js) ----------
+const scan = require('../src/lib/documentScan');
+
+test('expiry date: the date after "valid until", written day first', () => {
+    assert.strictEqual(scan.findExpiry('Issued 01/01/2026\nValid until: 31/12/2026'), '2026-12-31');
+    assert.strictEqual(scan.findExpiry('Date of expiry 5 March 2027, issued 2 Jan 2026'), '2027-03-05');
+    assert.strictEqual(scan.findExpiry('From 01-01-2026 to 30-06-2026'), '2026-06-30', 'no label: the latest date');
+    assert.strictEqual(scan.findExpiry('31/02/2026'), null, 'impossible dates are ignored');
+});
+
+test('numbers are found despite spacing, slashes and common OCR slips', () => {
+    assert.ok(scan.containsNumber('Reg No: CO / 2018 / 04567', 'CO/2018/04567'));
+    assert.ok(scan.containsNumber('Licence No PL-2O26-1I8223', 'PL-2026-118223'), 'O for 0, I for 1');
+    assert.ok(!scan.containsNumber('Licence No PL-2026-118224', 'PL-2026-118223'));
+});
+
+test('QR codes pointing at a council website are recognised', () => {
+    assert.strictEqual(scan.describeQr('https://portal.hpcz.org.zm/x').council_site, true);
+    assert.strictEqual(scan.describeQr('https://hpcz.org.zm.fake.com/x').council_site, false);
+    assert.strictEqual(scan.describeQr('plain text').host, null);
+});

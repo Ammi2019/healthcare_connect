@@ -30,6 +30,8 @@ const { createApp } = require('../src/app');
 
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a1c2a8f50000000049454e44ae426082', 'hex');
+const LICENCE_PDF = fs.readFileSync(path.join(__dirname, 'fixtures', 'sample-licence.pdf'));          // text PDF, Mary Banda, NMCZ
+const LICENCE_PHOTO = fs.readFileSync(path.join(__dirname, 'fixtures', 'sample-licence-photo.png')); // photo, someone else, with QR code
 const inYear = n => `${new Date().getFullYear() + n}-12-31`;
 let passed = 0;
 const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + label); });
@@ -100,13 +102,29 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual(r.status, 400, 'licence needs an expiry date');
             r = await call('POST', '/practitioner/credentials', { token: S.nurse, form: { type: 'practising_licence', number: 'L-1', expires_on: inYear(1), file: file(Buffer.from('MZ not a pdf'), 'application/pdf', 'l.pdf') } });
             assert.strictEqual(r.status, 400, 'content must match type');
-            r = await call('POST', '/practitioner/credentials', { token: S.nurse, form: { type: 'practising_licence', number: 'NMCZ-PL-2026-001', issuer: 'NMCZ', expires_on: inYear(1), file: file(PDF, 'application/pdf', 'licence.pdf') } });
+            r = await call('POST', '/practitioner/credentials', { token: S.nurse, form: { type: 'practising_licence', number: 'NMCZ-PL-2026-001', issuer: 'NMCZ', expires_on: '2099-12-31', file: file(LICENCE_PDF, 'application/pdf', 'licence.pdf') } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.licence = r.data.credential.id;
             r = await call('POST', '/practitioner/credentials', { token: S.nurse, form: { type: 'national_id', number: '123456/78/1', file: file(PNG, 'image/png', 'nrc.png') } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.nrc = r.data.credential.id;
             assert.strictEqual(r.data.credential.number, '********8/1', 'NRC masked for the owner');
             const { rows: [c] } = await pool.query('SELECT number FROM credentials WHERE id = $1', [S.nrc]);
             assert.match(c.number, /^v1:/, 'NRC encrypted in the database');
+        });
+
+        await step('documents are read automatically after upload: licence matches, tiny NRC photo unreadable', async () => {
+            const until = Date.now() + 60000;
+            let creds;
+            do {
+                await new Promise(r => setTimeout(r, 300));
+                creds = (await call('GET', '/practitioner/credentials', { token: S.nurse })).data.credentials;
+            } while (creds.some(c => !c.scan) && Date.now() < until);
+            const lic = creds.find(c => c.id === S.licence), nrc = creds.find(c => c.id === S.nrc);
+            assert.strictEqual(lic.scan.outcome, 'match', JSON.stringify(lic.scan));
+            for (const f of ['name', 'number', 'registration_number', 'council', 'expires_on', 'in_date']) {
+                assert.ok(lic.scan.checks.find(c => c.field === f && c.ok), f);
+            }
+            assert.strictEqual(nrc.scan.outcome, 'unreadable');
+            assert.ok(nrc.scan.hint);
         });
 
         await step('pledge: wrong name refused, correct signature recorded', async () => {
@@ -161,6 +179,43 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual(r.status, 403, 'practitioners cannot use the verifier file route');
         });
 
+        await step('reviewer sees the scan; council register not connected; manual council check recorded', async () => {
+            let r = await call('GET', `/verification/practitioners/${S.nurseId}`, { token: S.verifier });
+            const lic = r.data.credentials.find(c => c.id === S.licence);
+            assert.strictEqual(lic.checks[0].kind, 'scan');
+            assert.match(lic.checks[0].details.excerpt, /MARY BANDA/);
+            assert.strictEqual(r.data.council.portal, 'https://www.gnc.org.zm');
+            const nrc = r.data.credentials.find(c => c.id === S.nrc);
+            assert.ok(!nrc.checks[0].details.excerpt, 'no text kept from a national ID');
+            r = await call('POST', `/verification/credentials/${S.licence}/scan`, { token: S.verifier });
+            assert.strictEqual(r.data.check.outcome, 'match');
+            r = await call('POST', `/verification/credentials/${S.licence}/council-check`, { token: S.verifier, json: {} });
+            assert.strictEqual(r.data.check.outcome, 'not_connected');
+            assert.ok(r.data.check.details.portal);
+            r = await call('POST', `/verification/credentials/${S.licence}/review`, { token: S.verifier, json: { decision: 'approved' } });
+            assert.strictEqual(r.status, 400, 'a licence approval must say how it was confirmed');
+            r = await call('POST', `/verification/credentials/${S.licence}/review`, { token: S.verifier, json: { decision: 'approved', basis: 'council' } });
+            assert.strictEqual(r.status, 409, 'no valid council check yet');
+            r = await call('POST', `/verification/credentials/${S.licence}/council-check`, { token: S.verifier, json: { method: 'phone', outcome: 'valid' } });
+            assert.strictEqual(r.status, 400, 'reference needed');
+            r = await call('POST', `/verification/credentials/${S.licence}/council-check`, { token: S.verifier, json: { method: 'phone', outcome: 'valid', reference: 'NMCZ registry office, call ref 4471' } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data));
+            await assert.rejects(pool.query(`UPDATE credential_checks SET outcome = 'valid'`), /append-only/);
+        });
+
+        await step('a photo of someone else\'s licence is read by OCR and flagged, QR code reported', async () => {
+            let r = await call('POST', '/practitioner/credentials', { token: S.nurse, form: { type: 'registration_certificate', file: file(LICENCE_PHOTO, 'image/png', 'photo.png') } });
+            assert.strictEqual(r.status, 201, JSON.stringify(r.data));
+            const id = r.data.credential.id;
+            r = await call('POST', `/verification/credentials/${id}/scan`, { token: S.verifier });
+            assert.strictEqual(r.data.check.method, 'ocr');
+            assert.strictEqual(r.data.check.outcome, 'mismatch');
+            assert.strictEqual(r.data.check.details.checks.find(c => c.field === 'name').ok, false);
+            assert.ok(r.data.check.details.qr && r.data.check.details.qr.text, 'QR code read');
+            r = await call('POST', `/verification/credentials/${id}/review`, { token: S.verifier, json: { decision: 'rejected', note: 'This certificate is for another person.' } });
+            assert.strictEqual(r.status, 200);
+        });
+
         await step('reject needs a reason; NRC returned then re-uploaded and approved', async () => {
             let r = await call('POST', `/verification/credentials/${S.nrc}/review`, { token: S.verifier, json: { decision: 'more_info' } });
             assert.strictEqual(r.status, 400, 'reason required');
@@ -170,10 +225,12 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.ok(r.data.notifications.some(n => /more information/.test(n.title)), 'nurse notified');
             r = await call('POST', '/practitioner/credentials', { token: S.nurse, form: { type: 'national_id', number: '123456/78/1', file: file(PNG, 'image/png', 'nrc2.png') } });
             S.nrc = r.data.credential.id;
-            for (const id of [S.licence, S.nrc]) {
-                r = await call('POST', `/verification/credentials/${id}/review`, { token: S.verifier, json: { decision: 'approved' } });
-                assert.strictEqual(r.status, 200, JSON.stringify(r.data));
-            }
+            r = await call('POST', `/verification/credentials/${S.licence}/review`, { token: S.verifier, json: { decision: 'approved', basis: 'council' } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            r = await call('POST', `/verification/credentials/${S.nrc}/review`, { token: S.verifier, json: { decision: 'approved' } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            const { rows: [lic] } = await pool.query('SELECT approval_basis FROM credentials WHERE id = $1', [S.licence]);
+            assert.strictEqual(lic.approval_basis, 'council');
         });
 
         await step('profile approved: approved but not bookable until equipment is checked', async () => {
@@ -656,6 +713,8 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
         process.exitCode = 1;
     } finally {
         server.close();
+        await require('../src/lib/documentScan').stop();
+        await new Promise(r => setTimeout(r, 300));   // let any background scan finish writing
         await pool.end();
         fs.rmSync(process.env.UPLOAD_DIR, { recursive: true, force: true });
     }

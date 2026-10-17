@@ -41,7 +41,14 @@
           "locationWhenInUsePermission": "Healthcare Connect uses your location to find practitioners near you and to pin your home for a home visit."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Healthcare Connect uses the camera so health workers can photograph their licence and documents for verification.",
+          "photosPermission": "Healthcare Connect lets health workers choose a photo of their licence or documents for verification."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

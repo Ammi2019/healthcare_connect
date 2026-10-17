@@ -8,6 +8,7 @@ const { audit, transaction } = require('../lib/audit');
 const { encrypt, decrypt, mask } = require('../lib/crypto');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { uploader, absolute, removeFile } = require('../middleware/upload');
+const { scanInBackground, checksFor } = require('../lib/credentialChecks');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('practitioner'));
@@ -122,17 +123,29 @@ router.put('/profile', async (req, res) => {
 router.get('/readiness', async (req, res) => res.json(await readiness(req.user.id)));
 
 // ---------- Credentials ----------
-const credentialRow = c => ({
+const credentialRow = (c, checks = []) => ({
     id: c.id, type: c.type, label: CREDENTIAL_LABELS[c.type], issuer: c.issuer, issued_on: c.issued_on, expires_on: c.expires_on,
     number: c.type === 'national_id' ? mask(safeDecrypt(c.number)) : c.number,
-    status: c.status, review_note: c.review_note, reviewed_at: c.reviewed_at, created_at: c.created_at
+    status: c.status, review_note: c.review_note, reviewed_at: c.reviewed_at, created_at: c.created_at,
+    scan: scanSummary(checks.find(ch => ch.kind === 'scan'))
 });
+
+// What the automatic reading of the document found, for the worker: so a wrong file, an expired
+// licence or a typo can be fixed before a reviewer sees it. Never the text itself.
+function scanSummary(ch) {
+    if (!ch) return null;
+    return {
+        outcome: ch.outcome, checked_at: ch.created_at, hint: ch.details.hint || null,
+        checks: (ch.details.checks || []).map(({ field, label, found, ok }) => ({ field, label, found: field === 'number' ? null : found, ok }))
+    };
+}
 const safeDecrypt = v => { try { return decrypt(v); } catch (e) { return null; } };
 
 // GET /api/practitioner/credentials  -> my documents (NRC number masked)
 router.get('/credentials', async (req, res) => {
     const { rows } = await pool.query('SELECT * FROM credentials WHERE practitioner_id = $1 ORDER BY created_at DESC', [req.user.id]);
-    res.json({ credentials: rows.map(credentialRow) });
+    const checks = await checksFor(rows.map(r => r.id));
+    res.json({ credentials: rows.map(r => credentialRow(r, checks[r.id])) });
 });
 
 // POST /api/practitioner/credentials  (multipart: file + type, number, issuer, issued_on, expires_on)
@@ -154,7 +167,8 @@ router.post('/credentials', uploader('credentials'), async (req, res) => {
              VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
             [req.user.id, type, type === 'national_id' ? encrypt(number) : number, issuer, issued_on, expires_on, req.file.relativePath]);
         await audit(req, 'credential.upload', 'credential', c.id, { type });
-        res.status(201).json({ credential: credentialRow(c), message: 'Uploaded. A verifier will review it.' });
+        scanInBackground(c.id);   // read the document and compare it with the profile, for the reviewer
+        res.status(201).json({ credential: credentialRow(c), message: 'Uploaded. It is being read automatically, then a verifier will review it.' });
     } catch (err) {
         removeFile(req.file.relativePath);   // never keep a file for a record that was not saved
         throw err;

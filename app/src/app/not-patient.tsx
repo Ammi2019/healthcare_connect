@@ -1,4 +1,4 @@
-// Verifiers and administrators: their screens come in a later stage.
+// Roles without their own screens yet (facility administrators).
 import { useAuth } from '@/lib/auth';
 import { Body, Button, Gap, Screen, Title } from '@/ui/components';
 

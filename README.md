@@ -105,7 +105,8 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | Equipment | `GET /api/practitioner/equipment`, `PUT /api/practitioner/equipment/:itemId` (photo upload) | practitioner |
 | Availability | `GET` / `PUT /api/practitioner/availability` | practitioner |
 | Review queue | `GET /api/verification/queue`, `GET /api/verification/practitioners/:id` | verifier, admin |
-| Decisions | `POST /api/verification/credentials/:id/review`, `/equipment/:id/review`, `/practitioners/:id/review` | verifier, admin |
+| Decisions | `POST /api/verification/credentials/:id/review` (`basis` = `council` or `document` to approve a licence), `/equipment/:id/review`, `/practitioners/:id/review` | verifier, admin |
+| Document checks | `POST /api/verification/credentials/:id/scan` (read it again), `POST /api/verification/credentials/:id/council-check` (`{}` = ask the council register; `{method, outcome, reference}` = record what the council confirmed) | verifier, admin |
 | Documents | `GET /api/verification/files/credential/:id`, `/files/equipment/:id` (audited) | verifier, admin |
 | Search | `GET /api/practitioners/nearby?lat=&lng=&radius_km=&cadre=&home_visit=`, `GET /api/practitioners/:id` | anyone |
 | Free times | `GET /api/practitioners/:id/slots?date=YYYY-MM-DD` (Zambian local time) | anyone |
@@ -134,7 +135,18 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 
 ### Still to build
 
-Chat, live location, SOS, payments, ratings and complaints (the database for these is ready); adding dependants (children) through the API; a printable (PDF) copy of the patient file.
+Chat, live location, SOS, payments, ratings and complaints (the database for these is ready); adding dependants (children) through the API.
+
+### Checking health workers' documents
+
+1. The health worker uploads a document: a PDF (for example the licence downloaded from the HPCZ portal) or a photo taken in the app.
+2. The server **reads it automatically** (`src/lib/documentScan.js`): the text inside a PDF, or OCR of a photo (Tesseract, English, running inside the server, so nothing is sent to an outside service), plus any QR code. It compares what it read with the profile: **name, document number, council registration number, council, expiry date, still in date**. The worker sees the result straight away, so a wrong file or a typo can be fixed before review.
+3. A **verifier or administrator** opens the document, sees the scan (what matched, what did not, the text that was read, the QR code and whether it points to a council website), and **checks with the council**:
+   * **automatically**, through the council's register, once a council gives the platform access (`HPCZ_REGISTRY_URL` / `NMCZ_REGISTRY_URL`, `src/lib/councilRegistry.js`). Neither council offers this publicly today, so the check answers "not connected" and offers the council portal; or
+   * **by hand**: checking the council portal, phoning, emailing or writing, then recording the method, the result and a reference.
+4. To approve a practising licence the reviewer records the basis: **confirmed with the council** (needs a council check saying "valid") or **I examined the document**. The database enforces this (`009_document_checks.sql`). A scan never approves anything by itself: OCR makes mistakes and a good fake can contain the right words.
+
+Every scan and council check is kept permanently (`credential_checks`), and every opening, scan, check and decision is in the audit log.
 
 ### Who can see a patient's file
 
@@ -210,4 +222,5 @@ These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/t
 - **No adult triage scale yet.** ETAT is for children. Choose an adult scale (for example SATS) before adult emergency use.
 - **Administrator access is unrestricted by design.** Before launch, check this against the Data Protection Act 2021 and NMCZ/HPCZ confidentiality rules with a lawyer; the audit log and patient notifications are the safeguards.
 - **`stg_links` is empty.** The clinical team needs to map common diagnoses to sections of the Zambia STG.
+- **Ask HPCZ and NMCZ for register access.** With an API (or even a regularly published register file) licences can be confirmed automatically; adapt `src/lib/councilRegistry.js` to their format.
 - Location search uses PostgreSQL's built-in `earthdistance`. PostGIS can be added later if more advanced map features are needed.

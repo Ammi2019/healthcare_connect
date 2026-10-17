@@ -21,12 +21,17 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "bcryptjs": "^3.0.2",
     "dotenv": "^16.4.5",
     "express": "^5.1.0",
+    "jimp": "^1.6.1",
     "jsonwebtoken": "^9.0.2",
+    "jsqr": "^1.4.0",
     "multer": "^2.0.2",
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "tesseract.js": "^6.0.1",
+    "unpdf": "^1.9.0"
   },
   "main": "src/server.js"
 }

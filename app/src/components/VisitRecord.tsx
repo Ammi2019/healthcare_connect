@@ -10,7 +10,7 @@ const SYSTEMS: Record<string, string> = {
     general: 'General', heent: 'Head, eyes, ears, nose, throat', respiratory: 'Respiratory', cardiovascular: 'Cardiovascular',
     abdomen: 'Abdomen', genitourinary: 'Genitourinary', musculoskeletal: 'Musculoskeletal', neurological: 'Neurological', skin: 'Skin', mental_state: 'Mental state',
 };
-const VITALS: [string, string, string][] = [
+export const VITALS: [string, string, string][] = [
     ['temperature_c', 'Temperature', '°C'], ['pulse_bpm', 'Pulse', '/min'], ['resp_rate', 'Breathing rate', '/min'], ['spo2_pct', 'Oxygen', '%'],
     ['weight_kg', 'Weight', 'kg'], ['height_cm', 'Height', 'cm'], ['bmi', 'BMI', ''], ['muac_cm', 'MUAC', 'cm'],
     ['head_circumference_cm', 'Head circumference', 'cm'], ['abdominal_circumference_cm', 'Abdominal circumference', 'cm'],

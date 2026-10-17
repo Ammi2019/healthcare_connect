@@ -66,7 +66,8 @@ npx expo install expo@^58 --fix
 | Practitioner | Profile and checks, free times for the next 14 days, book a clinic, home (pin your location) or tele visit | `/practitioners/:id`, `/slots`, `POST /bookings` |
 | **My bookings** | Upcoming and past visits | `/bookings` |
 | Booking | Status, practitioner's phone once confirmed, cancel with a reason | `/bookings/:id`, `/cancel` |
-| **My file** | Approve or decline requests to open your file, see and withdraw who has access, health summary, visit records | `/my-file`, `/my-file/requests`, `/consents` |
+| **My file** | **Open my file, Download PDF and Share** at the top; approve or decline requests to open your file, see and withdraw who has access, health summary, visit records | `/my-file`, `/my-file/requests`, `/consents` |
+| My health file | The whole file, read-only, with Download PDF, Share and Print at the top and the bottom | `/my-file`, `/my-file/export` |
 | Visit record | The full signed assessment: triage, vitals, examination, diagnosis (ICD), plan | `/my-file` |
 | Who opened my file | Every opening, change, download and share | `/my-file/access-log` |
 | Share my file | Create a link (expiry and view limit), see links (including any an administrator made), revoke your own | `/my-file/shares` |
@@ -79,7 +80,7 @@ npx expo install expo@^58 --fix
 | --- | --- | --- |
 | Join as a health worker | Register with any cadre and council registration number | `POST /auth/register/practitioner` |
 | **Home** | Approved / bookable status, the to-do list before approval (each step opens the right screen), new requests, next visits | `/practitioner/profile`, `/bookings` |
-| My documents | Upload practising licence (with expiry), NRC and other documents; see the verifier's decision | `/practitioner/credentials` |
+| My documents | Upload practising licence (with expiry), NRC and other documents, **as a PDF or a photo taken with the camera**; see what the automatic reading found (matches your profile or not) and the verifier's decision | `/practitioner/credentials` |
 | Confidentiality pledge | Read and sign the NMCZ or HPCZ pledge | `/practitioner/pledge` |
 | My equipment | Checklist for the cadre: photo, serial number or calibration date, status | `/practitioner/equipment` |
 | When I work | Weekly hours and visit length | `/practitioner/availability` |
@@ -89,34 +90,48 @@ npx expo install expo@^58 --fix
 
 **Demo health worker:** `0971000001` (Mary Banda, nurse), password `Demo-pass-123`.
 
+## What a verifier or administrator can do
+
+| Screen | What it does | API used |
+| --- | --- | --- |
+| **To review** | Health workers waiting, longest first, with how many documents, scan warnings and equipment items | `/verification/queue` |
+| Review health worker | Profile; each document with a preview (photos) or Open (PDF), what the scanner read, QR code, scan again; check the council register or record what the council confirmed; approve (saying how it was confirmed), ask for more or reject; equipment; approve the profile | `/verification/*` |
+| **Account** | Role, sign out | `/auth/me` |
+
+**Demo:** sign in as `admin@demo.zm` (password `Demo-pass-123`). Joseph Banda's licence photo (a sample image) is waiting.
+
 ## The patient's file is read-only for the patient
 
-The patient can **read** their whole file (*My file → My health file*), **print or save it as PDF** (web), **download** it, or **share a copy**. They cannot edit it. Only a health worker they have authorised can add to it, and signed visit records can never be changed, only corrected by their author with an amendment.
+The patient can **read** their whole file (*My file → Open my file*), **download it as a PDF** (on a phone the PDF is made on the phone and the share sheet offers Save to Files, WhatsApp, email ...; on the web the print window's "Save as PDF"), **print** it, or **share** it with a secure link. They cannot edit it. Only a health worker they have authorised can add to it, and signed visit records can never be changed, only corrected by their author with an amendment.
 
 ## How the code is organised
 
 ```
 app/
-├── app.json              name, icons, permissions (location), web output
+├── app.json              name, icons, permissions (location, camera), web output
 ├── .env.example          where the API is
 └── src/
     ├── app/              one file per screen (Expo Router: the file path is the screen's address)
-    │   ├── _layout.tsx   decides which screens exist: signed out / patient / other roles
+    │   ├── _layout.tsx   decides which screens exist: signed out / patient / health worker / reviewer
     │   ├── (auth)/       welcome, sign in, sign up
     │   ├── (tabs)/       patient tabs: Find care, My bookings, My file, Account
     │   ├── work/         health-worker area: (tabs) Home, Bookings, Account; booking, patient file,
     │   │                 documents, pledge, equipment, availability, profile
+    │   ├── review/       verifier and admin area: (tabs) To review, Account; practitioner/[id] review
     │   ├── health-file.tsx   the patient's complete file, read-only
     │   ├── practitioner/[id].tsx, booking/[id].tsx, visit/[id].tsx
     │   ├── access-log.tsx, shares.tsx, notifications.tsx
     │   └── shared/[token].tsx   public page for share-link recipients
-    ├── components/       VisitRecord (used by My file and the shared page), LocationPicker (province → district → town)
+    ├── components/       VisitRecord (used by My file and the shared page), LocationPicker (province → district → town),
+    │                     ScanResult (what the automatic reading of a document found)
     ├── lib/
     │   ├── api.ts        calls the API, sends the sign-in token, turns errors into messages per field
     │   ├── auth.tsx      who is signed in (useAuth)
     │   ├── storage.ts    keeps the token: secure storage on phones, browser storage on the web
     │   ├── useApi.ts     loads a screen's data and reloads it when you come back
     │   ├── format.ts     dates and times always in Zambian time; labels
+    │   ├── fileHtml.ts   the patient file as a printable page; fileExport.ts (.web.ts) makes the PDF, prints, shares
+    │   ├── protectedFile.ts (.web.ts)  opens documents that need the sign-in token (reviewers)
     │   └── config.ts     API address
     └── ui/
         ├── theme.ts      colours (light and dark mode), spacing
@@ -159,6 +174,6 @@ The app IDs are `zm.healthcareconnect.app`; change them in `app.json` before pub
 
 ## Next
 
-- Practitioner screens: documents, pledge, equipment, availability, bookings, access requests, the assessment
+- The assessment form for health workers
 - Adding dependants (a parent's children) and switching between them
 - A map for the home-visit pin, instead of "use my current location"

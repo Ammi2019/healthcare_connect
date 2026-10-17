@@ -10,6 +10,8 @@ const { decrypt } = require('../lib/crypto');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { absolute } = require('../middleware/upload');
 const { CREDENTIAL_LABELS } = require('./practitioner');
+const { scanCredential, councilCheck, recordCouncilCheck, checksFor } = require('../lib/credentialChecks');
+const { PORTALS } = require('../lib/councilRegistry');
 
 const router = express.Router();
 router.use(requireAuth, requireRole('verifier', 'admin'));
@@ -27,7 +29,9 @@ function readDecision(body) {
 // GET /api/verification/queue
 router.get('/queue', async (req, res) => {
     const { rows: credentials } = await pool.query(
-        `SELECT c.id, c.type, c.status, c.expires_on, c.created_at, p.user_id AS practitioner_id, p.full_name, p.cadre_code
+        `SELECT c.id, c.type, c.status, c.expires_on, c.created_at, p.user_id AS practitioner_id, p.full_name, p.cadre_code,
+                (SELECT outcome FROM credential_checks ch WHERE ch.credential_id = c.id AND ch.kind = 'scan'
+                 ORDER BY ch.created_at DESC, ch.id DESC LIMIT 1) AS scan_outcome
          FROM credentials c JOIN practitioner_profiles p ON p.user_id = c.practitioner_id
          WHERE c.status IN ('pending', 'more_info') ORDER BY c.created_at`);
     const { rows: equipment } = await pool.query(
@@ -68,11 +72,15 @@ router.get('/practitioners/:id', async (req, res) => {
         `SELECT pv.regulator, pv.version, pv.title, ps.typed_name, ps.signed_at FROM pledge_signatures ps
          JOIN pledge_versions pv ON pv.id = ps.pledge_version_id WHERE ps.practitioner_id = $1 ORDER BY ps.signed_at DESC`, [req.params.id]);
     await audit(req, 'verification.view_practitioner', 'practitioner', req.params.id);
+    const checks = await checksFor(creds.map(c => c.id));
     res.json({
         profile,
         readiness,
+        council: PORTALS[profile.regulator] || null,
         credentials: creds.map(c => ({
             ...c, file_path: undefined, label: CREDENTIAL_LABELS[c.type],
+            file_type: c.file_path.toLowerCase().endsWith('.pdf') ? 'pdf' : 'image',
+            checks: checks[c.id] || [],
             number: c.type === 'national_id' ? (() => { try { return decrypt(c.number); } catch (e) { return '(cannot decrypt)'; } })() : c.number
         })),
         equipment: equipment.map(e => ({ ...e, evidence_path: undefined, has_evidence: !!e.evidence_path })),
@@ -80,26 +88,66 @@ router.get('/practitioners/:id', async (req, res) => {
     });
 });
 
-// POST /api/verification/credentials/:id/review  { decision, note, expires_on? }
+// POST /api/verification/credentials/:id/review  { decision, note, expires_on?, basis? }
+// basis (needed to approve a practising licence): 'council' = a council check says it is valid,
+// 'document' = the reviewer examined the document itself.
 router.post('/credentials/:id/review', async (req, res) => {
     if (!isUuid(req.params.id)) throw notFound();
     const { v, decision, note } = readDecision(req.body);
     const expires_on = v.date('expires_on', { label: 'Expiry date' });
+    const basis = v.oneOf('basis', ['council', 'document'], { label: 'How it was confirmed' });
     v.done();
     const { rows: [c] } = await pool.query('SELECT * FROM credentials WHERE id = $1', [req.params.id]);
     if (!c) throw notFound('Credential not found.');
     const expiry = expires_on || c.expires_on;
     if (decision === 'approved' && c.type === 'practising_licence' && !expiry) throw badRequest('Enter the licence expiry date before approving.');
     if (decision === 'approved' && expiry && new Date(expiry) < new Date(new Date().toDateString())) throw conflict('This document has expired and cannot be approved.');
+    if (decision === 'approved' && c.type === 'practising_licence' && !basis) {
+        throw badRequest('Please correct the highlighted fields.', { basis: 'Say how the licence was confirmed: with the council, or by examining the document.' });
+    }
     await transaction(async db => {
         await db.query(
             `UPDATE credentials SET status = $2, review_note = $3, reviewed_by = $4, reviewed_at = now(),
-                    expires_on = COALESCE($5, expires_on) WHERE id = $1`,
-            [c.id, decision, note, req.user.id, expires_on]);
+                    expires_on = COALESCE($5, expires_on), approval_basis = $6 WHERE id = $1`,
+            [c.id, decision, note, req.user.id, expires_on, decision === 'approved' ? basis : null]);
         await notify(c.practitioner_id, `${CREDENTIAL_LABELS[c.type]} ${WORDS[decision]}`, note, '/practitioner/credentials', db);
-        await audit(req, 'credential.review', 'credential', c.id, { decision, type: c.type }, db);
+        await audit(req, 'credential.review', 'credential', c.id, { decision, type: c.type, basis }, db);
     });
     res.json({ message: `${CREDENTIAL_LABELS[c.type]} ${WORDS[decision]}.` });
+});
+
+// POST /api/verification/credentials/:id/scan  -> read the document again now and compare it with the profile
+router.post('/credentials/:id/scan', async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound();
+    const check = await scanCredential(req.params.id);
+    if (!check) throw notFound('Credential not found.');
+    await audit(req, 'credential.scan', 'credential', req.params.id, { outcome: check.outcome });
+    res.json({ check });
+});
+
+// POST /api/verification/credentials/:id/council-check
+//   {}                                              -> ask the council's register automatically (if connected)
+//   { method, outcome, reference, note? }           -> record what the council confirmed to you
+//      method:  portal | phone | email | letter | in_person
+//      outcome: valid | not_found | expired | suspended
+router.post('/credentials/:id/council-check', async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound();
+    const { rows: [c] } = await pool.query('SELECT id, type FROM credentials WHERE id = $1', [req.params.id]);
+    if (!c) throw notFound('Credential not found.');
+    if (!req.body || !req.body.method) {
+        const check = await councilCheck(c.id);
+        await audit(req, 'credential.council_check', 'credential', c.id, { method: 'registry', outcome: check.outcome });
+        return res.json({ check });
+    }
+    const v = check(req.body);
+    const method = v.oneOf('method', ['portal', 'phone', 'email', 'letter', 'in_person'], { required: true, label: 'How you checked' });
+    const outcome = v.oneOf('outcome', ['valid', 'not_found', 'expired', 'suspended'], { required: true, label: 'What the council said' });
+    const reference = v.string('reference', { required: true, min: 3, max: 200, label: 'Reference' });
+    const note = v.string('note', { max: 1000, label: 'Note' });
+    v.done();
+    const saved = await recordCouncilCheck(c.id, { outcome, method, reference, note }, req.user.id);
+    await audit(req, 'credential.council_check', 'credential', c.id, { method, outcome });
+    res.status(201).json({ check: saved, message: 'Council check recorded.' });
 });
 
 // POST /api/verification/equipment/:id/review  { decision, note, expires_on? }  (default: valid 12 months)

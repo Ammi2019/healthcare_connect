@@ -12,7 +12,10 @@ const config = {
     corsOrigins: (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
     maxUploadBytes: 10 * 1024 * 1024,
     // How long an approved equipment item stays valid before it must be re-checked
-    equipmentValidMonths: 12
+    equipmentValidMonths: 12,
+    // Read uploaded documents automatically (OCR / PDF text) and compare them with the profile.
+    // Set SCAN_DOCUMENTS=off to switch it off (reviewers can still start a scan by hand).
+    scanDocuments: !/^(off|false|0|no)$/i.test(process.env.SCAN_DOCUMENTS || '')
 };
 
 /**

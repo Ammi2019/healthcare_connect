@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { api, type AccessRequest, type Consent, type PatientFile } from '@/lib/api';
+import { saveFilePdf, SAVE_LABEL } from '@/lib/fileExport';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { formError, useApi } from '@/lib/useApi';
 import { Badge, Body, Button, Card, Choice, Empty, Heading, Loading, Notice, Row, Screen, Small } from '@/ui/components';
@@ -51,6 +52,7 @@ export default function MyFile() {
     const reqs = useApi<{ requests: AccessRequest[] }>('/my-file/requests');
     const consents = useApi<{ consents: Consent[] }>('/consents');
     const [message, setMessage] = useState<string | null>(null);
+    const [saving, setSaving] = useState(false);
     const reloadAll = () => { void file.reload(); void reqs.reload(); void consents.reload(); };
     const done = (msg: string) => { setMessage(msg); reloadAll(); };
 
@@ -66,6 +68,14 @@ export default function MyFile() {
     const encounters = file.data?.file.encounters || [];
     const sh = file.data?.file.standing_history;
 
+    async function downloadPdf() {
+        setSaving(true);
+        try {
+            const r = await api<{ file: PatientFile }>('/my-file/export');   // recorded in the access log
+            await saveFilePdf(r.file);
+        } catch (e) { setMessage(formError(e).message); } finally { setSaving(false); }
+    }
+
     if (!file.data && !file.error) return <Loading />;   // don't show "no one has access" before we know
 
     return (
@@ -73,11 +83,16 @@ export default function MyFile() {
             {message ? <Notice tone="success" text={message} /> : null}
             {file.error ? <Notice tone="danger" text={file.error} /> : null}
 
-            <Card onPress={() => router.push('/health-file')} accessibilityLabel="Open my full health file">
+            <Card>
                 <Badge tone="info" text="Yours to keep" />
                 <Body style={{ fontWeight: '600', marginTop: 6 }}>My health file{file.data ? ` · ${file.data.file.patient.patient_number}` : ''}</Body>
-                <Small>Your details, health summary and every signed visit record. Read, print or share it.</Small>
-                <Small muted={false}>Open my full file ›</Small>
+                <Small>Your details, health summary and every signed visit record.</Small>
+                <View style={{ height: space.sm }} />
+                <Button title="Open my file" onPress={() => router.push('/health-file')} />
+                <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
+                    <Button title={SAVE_LABEL} kind="secondary" busy={saving} onPress={downloadPdf} style={{ flex: 1 }} />
+                    <Button title="Share" kind="secondary" onPress={() => router.push('/shares')} style={{ flex: 1 }} />
+                </View>
             </Card>
 
             {pending.length ? <Heading>Requests to open your file</Heading> : null}
@@ -94,9 +109,8 @@ export default function MyFile() {
                 </Card>
             ))}
 
-            <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
-                <Button title="Who opened my file" kind="secondary" onPress={() => router.push('/access-log')} style={{ flex: 1 }} />
-                <Button title="Share my file" kind="secondary" onPress={() => router.push('/shares')} style={{ flex: 1 }} />
+            <View style={{ marginTop: space.sm }}>
+                <Button title="Who opened my file" kind="secondary" onPress={() => router.push('/access-log')} />
             </View>
 
             {sh && Object.entries(sh).some(([k, v]) => v && !['id', 'updated_at'].includes(k)) ? (

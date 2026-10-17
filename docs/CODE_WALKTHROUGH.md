@@ -143,6 +143,10 @@ Requires `verifier` or `admin`.
 
 Each decision sends the practitioner a notification and writes to the audit log, inside one transaction.
 
+**Reading and checking documents.** Straight after an upload, `lib/credentialChecks.js` starts a scan in the background (`scanInBackground`), so the upload answers at once. `lib/documentScan.js` gets the text (from the PDF, or OCR for a photo; damaged images are reported as unreadable, never handed to OCR), reads any QR code, and `compare()` checks the name, numbers, council and expiry against the profile. The result goes into `credential_checks` and the worker sees it on *My documents*.
+
+The reviewer can scan again (`POST /credentials/:id/scan`) and check with the council (`POST /credentials/:id/council-check`). `lib/councilRegistry.js` answers "not connected" until a council gives the platform register access; meanwhile the reviewer records what the council confirmed, with a reference. Approving a licence needs a `basis`, and the database refuses `council` unless a council check says "valid".
+
 ### Step 4 — the database decides "bookable"
 The API never sets a "bookable" flag. The database **calculates** it every time:
 

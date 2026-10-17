@@ -17,6 +17,8 @@ let token: string | null = null;
 let onSignedOut: (() => void) | null = null;
 
 export function setApiToken(t: string | null) { token = t; }
+/** The current sign-in token (for downloads that cannot go through api()). */
+export function getApiToken() { return token; }
 /** Called when the API says the session is no longer valid (expired or suspended). */
 export function setSignedOutHandler(fn: () => void) { onSignedOut = fn; }
 
@@ -164,7 +166,9 @@ export type WorkerBooking = Omit<Booking, 'patient' | 'visit'> & {
     visit?: { distance_km: string | null; latitude?: number; longitude?: number; landmarks?: string | null };
     file_access?: boolean;
 };
-export type Credential = { id: string; type: string; label: string; number: string | null; expires_on: string | null; status: string; review_note: string | null; created_at: string };
+export type ScanCheck = { field: string; label: string; expected?: string | null; found: string | null; ok: boolean };
+export type ScanSummary = { outcome: 'match' | 'mismatch' | 'unreadable' | 'error'; checked_at: string; hint: string | null; checks: ScanCheck[] };
+export type Credential = { id: string; type: string; label: string; number: string | null; expires_on: string | null; status: string; review_note: string | null; created_at: string; scan: ScanSummary | null };
 export type EquipmentItem = {
     item_id: number; code: string; name: string; needs_serial_or_calibration: boolean; level: 'essential' | 'recommended';
     record_id: number | null; status: string | null; serial_number: string | null; calibration_date: string | null; expires_on: string | null; review_note: string | null; has_evidence: boolean;

@@ -7,12 +7,18 @@
 //   0971000002  Joseph Mwale      midwife in Chipata, verified and bookable, Mon–Sat 14:00–17:00
 //   0961000001  Grace Tembo       patient, with one signed visit record from Mary Banda,
 //                                 a confirmed visit with Joseph Mwale, and his request to open her file
+//   0971000003  Joseph Banda      clinical officer who has just applied: a photo of his practising
+//                                 licence (a SAMPLE image) is waiting for review, already read by the scanner
 //
 // Refuses to run when NODE_ENV=production. Run it on a fresh database (npm run db:reset).
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const pool = require('../db/pool');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
 const { encrypt } = require('../src/lib/crypto');
+const { config } = require('../src/config');
 
 if (process.env.NODE_ENV === 'production') {
     console.error('demo-data is for development only.');
@@ -43,9 +49,9 @@ async function verifiedPractitioner(db, hash, adminId, { phone, name, cadre, reg
         [u.id, name, cadre, regNo, `${name} has worked in Eastern Province for over ten years.`, ['English', 'Nyanja'], lat, lng, home, fee, adminId]);
     const nextYear = `${new Date().getFullYear() + 1}-12-31`;
     await db.query(
-        `INSERT INTO credentials (practitioner_id, type, number, issuer, expires_on, file_path, status, reviewed_by, reviewed_at)
-         VALUES ($1, 'practising_licence', $2, $3, $4, 'demo/licence.pdf', 'approved', $5, now()),
-                ($1, 'national_id', $6, 'Department of National Registration', NULL, 'demo/nrc.pdf', 'approved', $5, now())`,
+        `INSERT INTO credentials (practitioner_id, type, number, issuer, expires_on, file_path, status, reviewed_by, reviewed_at, approval_basis)
+         VALUES ($1, 'practising_licence', $2, $3, $4, 'demo/licence.pdf', 'approved', $5, now(), 'document'),
+                ($1, 'national_id', $6, 'Department of National Registration', NULL, 'demo/nrc.pdf', 'approved', $5, now(), NULL)`,
         [u.id, regNo, cadre === 'clinical_officer' ? 'HPCZ' : 'NMCZ', nextYear, adminId, encrypt('123456/78/1')]);
     const { rows: [pv] } = await db.query(
         `SELECT pv.id FROM pledge_versions pv JOIN cadres c ON c.regulator = pv.regulator
@@ -130,11 +136,30 @@ async function verifiedPractitioner(db, hash, adminId, { phone, name, cadre, reg
                         VALUES ($1, $2, $3, 'single_visit', 'To check your history before discussing family planning options')`, [gp.id, joseph, b2.id]);
         await db.query(`INSERT INTO notifications (user_id, title, body, link) VALUES ($1, 'Joseph Mwale asks to open your patient file', 'To check your history before discussing family planning options', '/my-file/requests')`, [grace.id]);
 
+        // A new applicant waiting for review, with a photo of his licence (sample image from test/fixtures)
+        const { rows: [jb] } = await db.query(
+            `INSERT INTO users (phone, password_hash, role, status) VALUES ('+260971000003', $1, 'practitioner', 'active') RETURNING id`, [hash]);
+        await db.query(
+            `INSERT INTO practitioner_profiles (user_id, full_name, cadre_code, registration_number, latitude, longitude, practice_address)
+             VALUES ($1, 'Joseph Banda', 'clinical_officer', 'CO/2018/04567', -12.5297, 27.8494, 'Nchanga, Chingola')`, [jb.id]);
+        const photo = path.join('credentials', crypto.randomUUID() + '.png');
+        fs.mkdirSync(path.join(config.uploadDir, 'credentials'), { recursive: true });
+        fs.copyFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'sample-licence-photo.png'), path.join(config.uploadDir, photo));
+        const { rows: [jbLicence] } = await db.query(
+            `INSERT INTO credentials (practitioner_id, type, number, issuer, issued_on, expires_on, file_path)
+             VALUES ($1, 'practising_licence', 'PL-2026-118223', 'HPCZ', '2026-01-01', '2026-12-31', $2) RETURNING id`, [jb.id, photo]);
+
         await db.query('COMMIT');
+        console.log('Reading Joseph Banda\'s licence photo ...');
+        const { scanCredential } = require('../src/lib/credentialChecks');
+        const check = await scanCredential(jbLicence.id);
+        await require('../src/lib/documentScan').stop();
+        console.log(`  scan result: ${check.outcome}`);
         console.log(`Demo data loaded. Password for every account: ${PASSWORD}
   Patient:       0961000001 (Grace Tembo)
   Practitioners: 0971000001 (Mary Banda, nurse), 0971000002 (Joseph Mwale, midwife)
-  Admin:         admin@demo.zm`);
+  Applicant:     0971000003 (Joseph Banda, clinical officer, licence waiting for review)
+  Admin:         admin@demo.zm (reviews applicants)`);
     } catch (err) {
         await db.query('ROLLBACK').catch(() => {});
         console.error('Demo data failed:', err.message);

@@ -2,8 +2,10 @@
 // plus optional registration certificate, qualifications and indemnity cover.
 import { useState } from 'react';
 import * as DocumentPicker from 'expo-document-picker';
-import { View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { Platform, View } from 'react-native';
 import { apiUpload, type Credential, type PickedFile } from '@/lib/api';
+import { ScanResult } from '@/components/ScanResult';
 import { formatDate } from '@/lib/format';
 import { formError, useApi } from '@/lib/useApi';
 import { Badge, Body, Button, Card, Choice, Field, Heading, Notice, Screen, Small } from '@/ui/components';
@@ -37,18 +39,30 @@ export default function Documents() {
         if (!r.canceled && r.assets?.[0]) setFile(r.assets[0]);
     }
 
+    // Photograph the document with the phone's camera: flat, in good light, all four corners showing
+    async function photograph() {
+        setErr(null);
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) { setErr({ message: 'Allow camera access to photograph your document, or choose a file instead.', fields: {} }); return; }
+        const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: true });
+        const a = r.canceled ? null : r.assets?.[0];
+        if (a) setFile({ uri: a.uri, name: a.fileName || `document-${Date.now()}.jpg`, mimeType: a.mimeType || 'image/jpeg', file: (a as { file?: File }).file || null });
+    }
+
     async function upload() {
         setBusy(true); setErr(null); setOk(null);
         try {
             const res = await apiUpload<{ message: string }>('/practitioner/credentials', { type, number: number.trim(), issuer: issuer.trim(), expires_on: expires }, file);
             setOk(res.message); setFile(null); setNumber(''); setIssuer(''); setExpires('');
             await reload();
+            setTimeout(() => { void reload(); }, 6000);   // the automatic reading takes a few seconds
         } catch (e) { setErr(formError(e)); } finally { setBusy(false); }
     }
 
     return (
         <Screen>
             <Notice text="Needed before approval: your practising licence and your national ID. PDF, JPEG or PNG, up to 10 MB. Only verifiers can open your documents." />
+            <Small>Each document is read automatically and compared with your profile, so you can fix mistakes before a verifier sees it. A verifier then checks it, with your council where possible.</Small>
             <Heading>Upload a document</Heading>
             {ok ? <Notice tone="success" text={ok} /> : null}
             {err ? <Notice tone="danger" text={err.message} /> : null}
@@ -59,7 +73,14 @@ export default function Documents() {
             {type === 'practising_licence' || type === 'indemnity_cover' ? (
                 <DateField label="Expiry date" value={expires} onChange={setExpires} min={today} error={err?.fields.expires_on} />
             ) : null}
-            <Button title={file ? `Chosen: ${file.name}` : 'Choose the file'} kind="secondary" onPress={pick} />
+            {Platform.OS !== 'web' ? (
+                <>
+                    <Button title="Take a photo of it" kind="secondary" onPress={photograph} />
+                    <Small>Lay it flat in good light, with all four corners showing.</Small>
+                    <View style={{ height: space.sm }} />
+                </>
+            ) : null}
+            <Button title={file ? `Chosen: ${file.name}` : 'Choose a file (PDF or photo)'} kind="secondary" onPress={pick} />
             {err?.fields.file ? <Small muted={false}>{err.fields.file}</Small> : null}
             <View style={{ height: space.md }} />
             <Button title="Upload" onPress={upload} busy={busy} disabled={!file} />
@@ -72,6 +93,7 @@ export default function Documents() {
                     <Body style={{ fontWeight: '600', marginTop: 6 }}>{c.label}</Body>
                     <Small>{c.number || ''}{c.expires_on ? ` · expires ${formatDate(c.expires_on)}` : ''}</Small>
                     {c.review_note ? <Small muted={false}>Verifier: {c.review_note}</Small> : null}
+                    {c.status === 'pending' || c.status === 'more_info' ? <ScanResult scan={c.scan} forOwner /> : null}
                 </Card>
             ))}
         </Screen>
