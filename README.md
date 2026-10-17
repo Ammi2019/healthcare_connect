@@ -12,6 +12,7 @@ healthcare_connect/
 ├── src/       the REST API (Node.js + Express 5)                        → src/README.md
 ├── test/      unit tests and the end-to-end API test                    → test/README.md
 ├── scripts/   create the first admin, generate secrets, demo data       → scripts/README.md
+├── docs/      code walkthrough, administrator guide                      → docs/ADMIN_GUIDE.md
 ├── app/       the mobile and web app (React Native + Expo)              → app/README.md
 ├── docs/      CODE_WALKTHROUGH.md: a guided tour of the code
 ├── .env.example   copy to .env and fill in
@@ -122,7 +123,7 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | Districts | `GET /api/admin/districts` (with patient counts), `PUT /api/admin/districts/:id` `{nrc_code}` to enter a district's NRC code | admin |
 | Admin files | `GET /api/admin/patients?q=` (patient number such as `HC000001-64`, name or phone), `GET /api/admin/patients/:id/file`, `GET` / `POST /api/admin/patients/:id/shares`, `POST /api/admin/shares/:id/revoke` | admin |
 | Share link | `GET /api/shared/:token` | anyone holding the link |
-| Admin | `POST /api/admin/staff`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit` | admin |
+| Admin | `GET /api/admin/overview` (dashboard numbers), `POST /api/admin/staff`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit?action=` | admin |
 
 ### How the API protects data
 

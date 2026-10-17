@@ -30,6 +30,30 @@ router.post('/staff', async (req, res) => {
     res.status(201).json({ user: u });
 });
 
+// GET /api/admin/overview  -> the numbers for the administrator's dashboard
+router.get('/overview', async (req, res) => {
+    const { rows: [o] } = await pool.query(`
+        SELECT
+          (SELECT json_object_agg(role, n) FROM (SELECT role, count(*)::int AS n FROM users GROUP BY role) r)            AS users_by_role,
+          (SELECT count(*)::int FROM users WHERE status = 'suspended')                                                  AS suspended,
+          (SELECT count(*)::int FROM users WHERE created_at > now() - interval '7 days')                                AS new_users_7d,
+          (SELECT count(*)::int FROM patients)                                                                          AS patients,
+          (SELECT count(*)::int FROM practitioner_readiness WHERE approved)                                             AS practitioners_approved,
+          (SELECT count(*)::int FROM practitioner_readiness WHERE bookable)                                             AS practitioners_bookable,
+          (SELECT count(*)::int FROM credentials WHERE status IN ('pending', 'more_info'))                              AS documents_waiting,
+          (SELECT count(*)::int FROM practitioner_equipment WHERE status = 'pending')                                   AS equipment_waiting,
+          (SELECT count(*)::int FROM practitioner_profiles WHERE verification_status IN ('pending', 'more_info'))       AS profiles_waiting,
+          (SELECT count(*)::int FROM credentials WHERE status = 'approved' AND expires_on < current_date + 30)           AS licences_expiring_30d,
+          (SELECT count(*)::int FROM bookings WHERE (starts_at AT TIME ZONE 'Africa/Lusaka')::date = (now() AT TIME ZONE 'Africa/Lusaka')::date
+                                                AND status NOT IN ('cancelled'))                                        AS bookings_today,
+          (SELECT count(*)::int FROM bookings WHERE status = 'requested')                                               AS bookings_waiting,
+          (SELECT count(*)::int FROM encounters WHERE signed_at > now() - interval '7 days')                            AS records_signed_7d,
+          (SELECT count(*)::int FROM file_shares WHERE revoked_at IS NULL AND expires_at > now() AND view_count < max_views) AS active_shares,
+          (SELECT count(*)::int FROM districts WHERE nrc_code IS NULL)                                                  AS districts_without_code,
+          (SELECT count(*)::int FROM patients WHERE patient_number LIKE '%-00')                                         AS patients_without_district_code`);
+    res.json({ overview: o });
+});
+
 // GET /api/admin/users?role=&status=&q=
 router.get('/users', async (req, res) => {
     const v = check(req.query);
@@ -39,7 +63,7 @@ router.get('/users', async (req, res) => {
     v.done();
     const { rows } = await pool.query(
         `SELECT u.id, u.role, u.status, u.phone, u.email, u.created_at, u.last_login_at,
-                COALESCE(pp.full_name, pa.full_name) AS name
+                COALESCE(pp.full_name, pa.full_name) AS name, pa.id AS patient_id, pa.patient_number, pp.verification_status, pp.cadre_code
          FROM users u
          LEFT JOIN practitioner_profiles pp ON pp.user_id = u.id
          LEFT JOIN patients pa ON pa.user_id = u.id
@@ -65,18 +89,24 @@ router.patch('/users/:id/status', async (req, res) => {
     res.json({ user: u, message: `Account ${status}.` });
 });
 
-// GET /api/admin/audit?object_type=&object_id=&actor_id=
+// GET /api/admin/audit?object_type=&object_id=&actor_id=&action=
+// action matches the start of the action name, e.g. "file." for every file view, export and change.
 router.get('/audit', async (req, res) => {
     const v = check(req.query);
     const objectType = v.string('object_type', { max: 60 });
     const objectId = v.string('object_id', { max: 100 });
     const actor = v.string('actor_id', { max: 40 });
+    const action = v.string('action', { max: 60 });
     v.done();
     if (actor && !isUuid(actor)) throw badRequest('actor_id is not valid.');
     const { rows } = await pool.query(
-        `SELECT id, actor_id, action, object_type, object_id, details, ip, created_at FROM audit_log
-         WHERE ($1::text IS NULL OR object_type = $1) AND ($2::text IS NULL OR object_id = $2) AND ($3::uuid IS NULL OR actor_id = $3)
-         ORDER BY created_at DESC LIMIT 300`, [objectType, objectId, actor]);
+        `SELECT a.id, a.actor_id, a.action, a.object_type, a.object_id, a.details, a.ip, a.created_at,
+                u.role AS actor_role, COALESCE(pp.full_name, pa.full_name, u.email, u.phone) AS actor_name
+         FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
+         LEFT JOIN practitioner_profiles pp ON pp.user_id = a.actor_id LEFT JOIN patients pa ON pa.user_id = a.actor_id
+         WHERE ($1::text IS NULL OR a.object_type = $1) AND ($2::text IS NULL OR a.object_id = $2) AND ($3::uuid IS NULL OR a.actor_id = $3)
+           AND ($4::text IS NULL OR a.action LIKE $4 || '%')
+         ORDER BY a.created_at DESC LIMIT 300`, [objectType, objectId, actor, action]);
     res.json({ entries: rows });
 });
 

@@ -93,11 +93,16 @@ npx expo install expo@^58 --fix
 
 ## What a verifier or administrator can do
 
+Administrators get the whole staff workspace (see `docs/ADMIN_GUIDE.md`); verifiers get **To review** and **Account** only.
+
 | Screen | What it does | API used |
 | --- | --- | --- |
+| **Dashboard** (admin) | What needs attention and how the platform is used; tiles open the right screen | `/admin/overview` |
 | **To review** | Health workers waiting, longest first, with how many documents, scan warnings and equipment items | `/verification/queue` |
 | Review health worker | Profile; each document with a preview (photos) or Open (PDF), what the scanner read, QR code, scan again; check the council register or record what the council confirmed; approve (saying how it was confirmed), ask for more or reject; equipment; approve the profile | `/verification/*` |
-| **Account** | Role, sign out | `/auth/me` |
+| **Patients** (admin) | Find any patient; open the file (audited, patient told); PDF; create and revoke share links with a lawful basis | `/admin/patients/*`, `/admin/shares/*` |
+| **Users** (admin) | All accounts by role and status; suspend, reactivate, deactivate with a reason; open review or file | `/admin/users` |
+| **More** (admin) / **Account** | Audit log, districts and NRC codes, staff accounts; sign out | `/admin/audit`, `/admin/districts`, `/admin/staff` |
 
 **Demo:** sign in as `admin@demo.zm` (password `Demo-pass-123`). Joseph Banda's licence photo (a sample image) is waiting.
 
@@ -118,7 +123,8 @@ app/
     │   ├── (tabs)/       patient tabs: Find care, My bookings, My file, Account
     │   ├── work/         health-worker area: (tabs) Home, Bookings, Account; booking, patient file,
     │   │                 documents, pledge, equipment, availability, profile, assessment/[id] (record card)
-    │   ├── review/       verifier and admin area: (tabs) To review, Account; practitioner/[id] review
+    │   ├── review/       staff workspace: (tabs) Dashboard, To review, Patients, Users, More;
+    │   │                 practitioner/[id], patient/[id], audit, districts, staff
     │   ├── health-file.tsx   the patient's complete file, read-only
     │   ├── practitioner/[id].tsx, booking/[id].tsx, visit/[id].tsx
     │   ├── access-log.tsx, shares.tsx, notifications.tsx

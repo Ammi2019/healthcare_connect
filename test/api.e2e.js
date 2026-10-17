@@ -730,6 +730,17 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.ok(r.data.next_steps.some(s => s.step === 'fix_practising_licence'));
         });
 
+        await step('admin dashboard numbers and readable audit log', async () => {
+            let r = await call('GET', '/admin/overview', { token: S.admin });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            assert.ok(r.data.overview.patients >= 1 && r.data.overview.users_by_role.practitioner >= 1);
+            assert.strictEqual(r.data.overview.districts_without_code, 116 - 5, 'four known codes plus the one entered in this test');
+            assert.strictEqual((await call('GET', '/admin/overview', { token: S.verifier })).status, 403, 'administrators only');
+            r = await call('GET', '/admin/audit?action=credential.', { token: S.admin });
+            assert.ok(r.data.entries.length && r.data.entries.every(e => e.action.startsWith('credential.')));
+            assert.ok(r.data.entries.some(e => e.actor_name), 'who did it is shown');
+        });
+
         await step('audit log recorded the important actions and cannot be altered', async () => {
             const r = await call('GET', `/admin/audit?object_type=credential&object_id=${S.licence}`, { token: S.admin });
             const actions = r.data.entries.map(e => e.action);
