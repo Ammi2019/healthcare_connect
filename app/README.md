@@ -87,7 +87,7 @@ npx expo install expo@^58 --fix
 | My public profile | **Profile photo** (take one with the front camera or choose one; required before approval, each new photo is checked by a verifier), about me, languages, fee, visit types, travel distance, base location | `/practitioner/profile`, `/practitioner/photo` |
 | **Bookings** → booking | Confirm or decline; ask the patient for file access; check in and out (GPS for home visits); no-show; cancel; call; directions | `/bookings/:id/*` |
 | **Patient record card** (from the booking) | The OPD Patient Record Card, adult or paediatric by age: observations, patient details, medical history (with the immunisation ticks for children), on examination, provisional diagnosis, investigations, management, the diagnosis box; WHO ETAT for children; save as draft, then sign | `/encounters/*` |
-| Patient file | Read the patient's file once they approve (recorded in their access log) | `/patients/:id/file` |
+| Patient file | Once the patient approves, three tabs: **Details** (edit phone, address, landmarks, next of kin), **Health summary** (edit allergies, conditions, medicines and histories; shows who last changed it) and **Visits** (each with date, health worker and designation; continue your draft or correct your signed record). Recorded in the patient's access log | `/patients/:id/file`, `/patients/:id/details`, `/encounters/:id/amendments` |
 
 **Demo health worker:** `0971000001` (Mary Banda, nurse), password `Demo-pass-123`.
 
@@ -130,7 +130,7 @@ app/
     │   ├── access-log.tsx, shares.tsx, notifications.tsx
     │   └── shared/[token].tsx   public page for share-link recipients
     ├── components/       VisitRecord (used by My file and the shared page), LocationPicker (province → district → town),
-    │                     PractitionerPhoto (photo or initials),
+    │                     PractitionerPhoto (photo or initials), VisitList (visits with date, health worker, designation),
     │                     ScanResult (what the automatic reading of a document found)
     ├── lib/
     │   ├── api.ts        calls the API, sends the sign-in token, turns errors into messages per field

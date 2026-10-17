@@ -9,7 +9,7 @@ import { saveFilePdf, SAVE_LABEL } from '@/lib/fileExport';
 import { SUMMARY } from '@/lib/fileHtml';
 import { formatDate, formatDateTime, placeText } from '@/lib/format';
 import { formError, useApi } from '@/lib/useApi';
-import { VisitRecord } from '@/components/VisitRecord';
+import { VisitList } from '@/components/VisitList';
 import { Badge, Body, Button, Card, Choice, Field, Heading, Loading, Notice, Row, Screen, Small, Title } from '@/ui/components';
 import { space, useColors } from '@/ui/theme';
 
@@ -48,8 +48,7 @@ export default function AdminPatientFile() {
             <Card>{SUMMARY.map(([k, l]) => <Row key={k} label={l} value={f.standing_history?.[k] || 'Not recorded'} />)}</Card>
 
             <Heading>Visit records ({f.encounters.length})</Heading>
-            {f.encounters.length === 0 ? <Small>No signed visit records.</Small> : null}
-            {f.encounters.map(e => <Card key={e.id}><VisitRecord e={e} /></Card>)}
+            <VisitList encounters={f.encounters} emptyText="No signed visit records." />
 
             <Heading>Share this file</Heading>
             <AdminShare patientId={id} onCreated={shares.reload} />

@@ -12,6 +12,9 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 const router = express.Router();
 router.use(requireAuth, requireRole('practitioner'));
 
+// A field sent empty clears it; a field not sent is left as it is
+const sent = (req, k) => Object.prototype.hasOwnProperty.call(req.body || {}, k);
+
 const STANDING_FIELDS = ['allergies', 'chronic_conditions', 'current_medicines', 'past_medical', 'past_surgical',
     'obstetric_history', 'family_history', 'social_history', 'immunisations'];
 
@@ -35,7 +38,7 @@ router.put('/:patientId/file', async (req, res) => {
     await requireAccess(req);
     const v = check(req.body);
     const set = {};
-    for (const k of STANDING_FIELDS) if (v.has(k)) set[k] = v.string(k, { max: 4000 });
+    for (const k of STANDING_FIELDS) if (sent(req, k)) set[k] = v.string(k, { max: 4000 });
     v.done();
     const keys = Object.keys(set);
     if (!keys.length) throw badRequest('Nothing to update.');
@@ -43,6 +46,27 @@ router.put('/:patientId/file', async (req, res) => {
         `UPDATE patient_files SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_by = $${keys.length + 2}
          WHERE patient_id = $1`, [req.params.patientId, ...keys.map(k => set[k]), req.user.id]);
     await audit(req, 'file.update', 'patient', req.params.patientId, { fields: keys });
+    res.json({ message: 'Saved.', updated: keys });
+});
+
+// PUT /api/patients/:patientId/details  { phone, address_text, home_landmarks, next_of_kin_name, next_of_kin_phone }
+// Contact and next-of-kin details. Name, date of birth and sex are identity details: only the patient
+// (or an administrator) changes those, so a typing mistake cannot attach a file to the wrong person.
+router.put('/:patientId/details', async (req, res) => {
+    await requireAccess(req);
+    const v = check(req.body);
+    const set = {};
+    if (sent(req, 'phone')) set.phone = v.phone('phone');
+    if (sent(req, 'next_of_kin_phone')) set.next_of_kin_phone = v.phone('next_of_kin_phone');
+    for (const k of ['address_text', 'home_landmarks']) if (sent(req, k)) set[k] = v.string(k, { max: 500 });
+    if (sent(req, 'next_of_kin_name')) set.next_of_kin_name = v.string('next_of_kin_name', { max: 150 });
+    for (const k of ['full_name', 'date_of_birth', 'sex']) if (sent(req, k)) v.fail(k, 'Only the patient can change their name, date of birth or sex.');
+    v.done();
+    const keys = Object.keys(set);
+    if (!keys.length) throw badRequest('Nothing to update.');
+    await pool.query(`UPDATE patients SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE id = $1`,
+        [req.params.patientId, ...keys.map(k => set[k])]);
+    await audit(req, 'file.details_update', 'patient', req.params.patientId, { fields: keys });
     res.json({ message: 'Saved.', updated: keys });
 });
 

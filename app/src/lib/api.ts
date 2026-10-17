@@ -130,12 +130,13 @@ export type Encounter = {
     diagnoses: { id: number; icd11_code: string | null; icd11_title: string | null; icd10_code: string | null; icd10_title: string | null; certainty: string; is_primary: boolean; notes: string | null; stg_section: string | null }[];
     amendments: { id: number; field: string; new_value: string; reason: string; created_at: string }[];
     // OPD Patient Record Card
-    module_code?: string; created_at?: string; age_at_visit?: number | null;
+    module_code?: string; created_at?: string; age_at_visit?: number | null; practitioner_id?: string; status?: 'draft' | 'signed';
     patient_details?: Record<string, string>; examination_notes?: string | null; outcome?: Record<string, string>;
 };
 
 export type PatientFile = {
-    patient: { id: string; patient_number: string; full_name: string; date_of_birth: string | null; sex: string; age_years: number | null; phone: string | null; province: string | null; district: string | null; town: string | null };
+    patient: { id: string; patient_number: string; full_name: string; date_of_birth: string | null; sex: string; age_years: number | null; phone: string | null; province: string | null; district: string | null; town: string | null;
+               address_text?: string | null; home_landmarks?: string | null; next_of_kin_name?: string | null; next_of_kin_phone?: string | null };
     standing_history: Record<string, string | null> | null;
     encounters: Encounter[];
 };

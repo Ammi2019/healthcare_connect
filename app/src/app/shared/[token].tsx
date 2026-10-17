@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { api, ApiError, type PatientFile } from '@/lib/api';
 import { formatDate, formatDateTime, placeText } from '@/lib/format';
-import { VisitRecord } from '@/components/VisitRecord';
+import { VisitList } from '@/components/VisitList';
 import { Card, Heading, Loading, Notice, Row, Screen, Title } from '@/ui/components';
 
 type Shared = { shared_with: { name: string; organisation: string | null }; views_left: number; link_expires_at: string; notice: string; file: PatientFile };
@@ -38,7 +38,7 @@ export default function SharedFile() {
                 {data.file.standing_history?.current_medicines ? <Row label="Current medicines" value={data.file.standing_history.current_medicines} /> : null}
             </Card>
             <Heading>Visits ({data.file.encounters.length})</Heading>
-            {data.file.encounters.map(e => <Card key={e.id}><VisitRecord e={e} /></Card>)}
+            <VisitList encounters={data.file.encounters} />
         </Screen>
     );
 }

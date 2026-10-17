@@ -449,6 +449,21 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual((await call('POST', `/my-file/requests/${pending.id}/approve`, { token: S.patient })).status, 409);
             r = await call('GET', `/patients/${S.patientId}/file`, { token: S.nurse });
             assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            // the authorised health worker edits the details and the health summary
+            r = await call('PUT', `/patients/${S.patientId}/details`, { token: S.nurse, json: { full_name: 'Someone Else' } });
+            assert.strictEqual(r.status, 400, 'identity details are the patient\'s to change');
+            r = await call('PUT', `/patients/${S.patientId}/details`, { token: S.nurse, json: { address_text: 'House 4, Kapata', next_of_kin_name: 'John Tembo', next_of_kin_phone: '0977000111', home_landmarks: '' } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            r = await call('PUT', `/patients/${S.patientId}/file`, { token: S.nurse, json: { allergies: 'Penicillin (rash)', chronic_conditions: 'Hypertension' } });
+            assert.strictEqual(r.status, 200);
+            r = await call('PUT', `/patients/${S.patientId}/file`, { token: S.nurse, json: { chronic_conditions: '' } });
+            assert.strictEqual(r.status, 200, 'a field can be cleared');
+            r = await call('GET', `/patients/${S.patientId}/file`, { token: S.nurse });
+            assert.strictEqual(r.data.file.patient.next_of_kin_phone, '+260977000111');
+            assert.strictEqual(r.data.file.standing_history.allergies, 'Penicillin (rash)');
+            assert.strictEqual(r.data.file.standing_history.chronic_conditions, null);
+            assert.strictEqual(r.data.file.standing_history.updated_by_name, 'Mary Banda');
+            assert.strictEqual(r.data.file.standing_history.updated_by_designation, 'Nurse');
             r = await call('GET', `/bookings/${S.booking}`, { token: S.nurse });
             assert.strictEqual(r.data.booking.file_access, true);
             r = await call('POST', `/bookings/${S.booking}/request-access`, { token: S.nurse, json: { reason: 'Asking again for the file' } });
@@ -603,7 +618,8 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual(enc.module_name, 'OPD Patient Record Card');
             assert.strictEqual(enc.diagnoses[0].icd10_code, 'T81.4');
             assert.strictEqual(enc.amendments.length, 1);
-            assert.strictEqual(r.data.file.standing_history.allergies, null);
+            assert.strictEqual(r.data.file.standing_history.allergies, 'Penicillin (rash)', 'the patient sees the summary their health worker updated');
+            assert.strictEqual(r.data.file.standing_history.updated_by_name, 'Mary Banda');
             const res = await fetch(base + '/my-file/export', { headers: { Authorization: 'Bearer ' + S.patient } });
             assert.match(res.headers.get('content-disposition'), /attachment; filename="patient-file-/);
             r = await call('GET', `/my-file?patient_id=${S.childId}`, { token: S.patient });

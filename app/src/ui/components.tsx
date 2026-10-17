@@ -187,6 +187,24 @@ export function Row({ label, value }: { label: string; value: ReactNode }) {
 
 export function Gap({ size = space.md }: { size?: number }) { return <View style={{ height: size }} />; }
 
+// ---------- Tabs inside a screen ----------
+export function TabBar<T extends string>({ tabs, value, onChange }: { tabs: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+    const c = useColors();
+    return (
+        <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.border, marginBottom: space.md }}>
+            {tabs.map(t => {
+                const on = t.value === value;
+                return (
+                    <Pressable key={t.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(t.value)}
+                        style={{ flex: 1, alignItems: 'center', paddingVertical: space.md, borderBottomWidth: 3, borderBottomColor: on ? c.primary : 'transparent', marginBottom: -1 }}>
+                        <Text style={{ color: on ? c.primary : c.textMuted, fontWeight: on ? '700' : '500', fontSize: font.label }} numberOfLines={1}>{t.label}</Text>
+                    </Pressable>
+                );
+            })}
+        </View>
+    );
+}
+
 // ---------- Tick box ----------
 export function Check({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
     const c = useColors();

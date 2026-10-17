@@ -119,7 +119,7 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | Consent | `GET /api/consents`, `POST /api/consents/:id/withdraw` | patient (or guardian); practitioners can list |
 | My file (patient holds it) | `GET /api/my-file`, `/export`, `/access-log`; `GET /api/my-file/requests`, `POST …/requests/:id/approve` `{ scope? }`, `…/decline`; `GET` / `POST /api/my-file/shares`, `POST …/shares/:id/revoke` (add `?patient_id=` to act for a dependant) | patient (or guardian) |
 | Assessment | `POST /api/encounters` `{ booking_id, module_code }`, `GET` / `PUT /api/encounters/:id`, `POST …/vitals`, `PUT …/triage`, `POST` / `DELETE …/diagnoses`, `POST …/sign`, `POST …/amendments` | practitioner (authorised by the patient) |
-| Patient file | `GET` / `PUT /api/patients/:patientId/file` | practitioner (authorised by the patient) |
+| Patient file | `GET` / `PUT /api/patients/:patientId/file` (health summary; a field sent empty is cleared), `PUT /api/patients/:patientId/details` (phone, address, landmarks, next of kin; not name, date of birth or sex) | practitioner (authorised by the patient) |
 | Reference | `GET /api/reference/assessment-modules`, `GET /api/reference/triage`, `GET /api/reference/locations` (provinces with their districts), `GET /api/reference/districts/:id/towns` | anyone |
 | Districts | `GET /api/admin/districts` (with patient counts), `PUT /api/admin/districts/:id` `{nrc_code}` to enter a district's NRC code | admin |
 | Admin files | `GET /api/admin/patients?q=` (patient number such as `HC000001-64`, name or phone), `GET /api/admin/patients/:id/file`, `GET` / `POST /api/admin/patients/:id/shares`, `POST /api/admin/shares/:id/revoke` | admin |

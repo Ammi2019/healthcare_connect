@@ -41,7 +41,8 @@ function Line({ label: l, value }: { label: string; value: string | null | undef
     );
 }
 
-export function VisitRecord({ e }: { e: Encounter }) {
+/** bare: leave out the heading (date, worker, badges) when a list already shows it. */
+export function VisitRecord({ e, bare }: { e: Encounter; bare?: boolean }) {
     const card = cardForAge(e.age_at_visit);
     const v = e.vitals[e.vitals.length - 1];
     const details = e.patient_details || {};
@@ -49,12 +50,16 @@ export function VisitRecord({ e }: { e: Encounter }) {
     const examined = Object.entries(e.examination || {});
     return (
         <View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-                <Badge tone="info" text={e.module_code === 'opd' || !e.module_code ? cardTitle(card) : e.module_name} />
-                {e.signed_at ? <Badge tone="success" text="Signed" /> : <Badge tone="warning" text="Draft" />}
-            </View>
-            <Body style={{ fontWeight: '600', marginTop: space.sm }}>{formatDateTime(e.encounter_at)}</Body>
-            <Small>{e.practitioner_name} ({e.cadre_name})</Small>
+            {!bare ? (
+                <>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                        <Badge tone="info" text={e.module_code === 'opd' || !e.module_code ? cardTitle(card) : e.module_name} />
+                        {e.signed_at ? <Badge tone="success" text="Signed" /> : <Badge tone="warning" text="Draft" />}
+                    </View>
+                    <Body style={{ fontWeight: '600', marginTop: space.sm }}>{formatDateTime(e.encounter_at)}</Body>
+                    <Small>{e.practitioner_name} · {e.cadre_name}</Small>
+                </>
+            ) : null}
 
             {e.triage ? (
                 <Section title="Emergency triage (WHO ETAT)">
@@ -124,7 +129,8 @@ export function VisitRecord({ e }: { e: Encounter }) {
             </Section>
 
             <Section title="Staff">
-                <Row label="Staff" value={`${e.practitioner_name} (${e.cadre_name})`} />
+                <Row label="Name" value={e.practitioner_name} />
+                <Row label="Designation" value={e.cadre_name} />
                 <Row label="Signed" value={e.signed_at ? formatDateTime(e.signed_at) : 'Not yet signed'} />
             </Section>
 

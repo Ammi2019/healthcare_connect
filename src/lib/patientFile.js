@@ -24,9 +24,14 @@ async function buildPatientFile(patientId, { draftsBy = null } = {}) {
     if (!patient) throw notFound('Patient not found.');
 
     const { rows: [standing] } = await pool.query(
-        `SELECT id, allergies, chronic_conditions, current_medicines, past_medical, past_surgical, obstetric_history,
-                family_history, social_history, immunisations, updated_at
-         FROM patient_files WHERE patient_id = $1`, [patientId]);
+        `SELECT f.id, f.allergies, f.chronic_conditions, f.current_medicines, f.past_medical, f.past_surgical, f.obstetric_history,
+                f.family_history, f.social_history, f.immunisations, f.updated_at,
+                COALESCE(pp.full_name, pa.full_name, CASE u.role WHEN 'admin' THEN 'Administrator' END) AS updated_by_name,
+                COALESCE(c.name, CASE u.role WHEN 'patient' THEN 'Patient' WHEN 'admin' THEN 'Administrator' END) AS updated_by_designation
+         FROM patient_files f LEFT JOIN users u ON u.id = f.updated_by
+         LEFT JOIN practitioner_profiles pp ON pp.user_id = u.id LEFT JOIN cadres c ON c.code = pp.cadre_code
+         LEFT JOIN patients pa ON pa.user_id = u.id
+         WHERE f.patient_id = $1`, [patientId]);
 
     const { rows: encounters } = await pool.query(
         `SELECT e.id, e.booking_id, e.encounter_at, e.module_code, m.name AS module_name,

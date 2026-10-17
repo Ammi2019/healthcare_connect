@@ -9,7 +9,7 @@ import { printFile, saveFilePdf, SAVE_HINT, SAVE_LABEL } from '@/lib/fileExport'
 import { SUMMARY } from '@/lib/fileHtml';
 import { formatDate, placeText } from '@/lib/format';
 import { formError, useApi } from '@/lib/useApi';
-import { VisitRecord } from '@/components/VisitRecord';
+import { VisitList } from '@/components/VisitList';
 import { Button, Card, Heading, Loading, Notice, Row, Screen, Small, Title } from '@/ui/components';
 import { space } from '@/ui/theme';
 
@@ -50,8 +50,7 @@ export default function HealthFile() {
             <Card>{SUMMARY.map(([k, label]) => <Row key={k} label={label} value={f.standing_history?.[k] || 'Not recorded'} />)}</Card>
 
             <Heading>Visit records ({f.encounters.length})</Heading>
-            {f.encounters.length === 0 ? <Small>No visit records yet. After a visit, the health worker's signed record appears here.</Small> : null}
-            {f.encounters.map(e => <Card key={e.id}><VisitRecord e={e} /></Card>)}
+            <VisitList encounters={f.encounters} emptyText="No visit records yet. After a visit, the health worker's signed record appears here." />
 
             <Heading>Keep or share a copy</Heading>
             <FileActions busy={busy} onSave={() => keep('save')} onPrint={() => keep('print')} />
