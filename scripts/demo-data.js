@@ -114,16 +114,20 @@ async function verifiedPractitioner(db, hash, adminId, { phone, name, cadre, reg
         await db.query(`UPDATE file_access_requests SET status = 'approved', decided_by = $1, decided_at = now(), consent_id = $2 WHERE booking_id = $3`, [grace.id, c1.id, b1.id]);
         const { rows: [enc] } = await db.query(
             `INSERT INTO encounters (patient_file_id, booking_id, practitioner_id, module_code, presenting_complaint, history_of_complaint, histories,
-                                     examination, assessment_notes, plan, medications, investigations, follow_up_on)
+                                     examination, assessment_notes, plan, medications, investigations, follow_up_on,
+                                     systems_review, examination_notes, patient_details, outcome)
              VALUES ($1, $2, $3, 'opd', 'Fever and headache for 2 days', 'Fever with chills, no vomiting, no cough. No recent travel.',
-                     '{"allergies":"Penicillin (rash)","past_medical":"Malaria 2023"}',
+                     '{"allergies":"Penicillin (rash)","past_medical":"Malaria 2023","drug_history":"Paracetamol at home","family_history":"Nil of note","social_history":"Teacher, lives with husband and two children","obs_gynae":{"lmp":"2026-10-01"}}',
                      '{"general":{"status":"abnormal","findings":"Febrile, not pale"},"respiratory":{"status":"normal","findings":null},"abdomen":{"status":"normal","findings":null}}',
                      'Uncomplicated malaria, RDT positive', 'Artemether-lumefantrine; fluids; return if worse',
                      '[{"drug":"Artemether-lumefantrine","dose":"4 tablets","route":"oral","frequency":"twice daily","duration":"3 days"}]',
-                     '[{"test":"Malaria RDT","reason":"Fever","status":"result_available","result":"Positive"}]', current_date + 7)
+                     '[{"test":"Malaria RDT","reason":"Fever","status":"result_available","result":"Positive"}]', current_date + 7,
+                     'CVS, RS: nil. GIT: poor appetite. GUT, MS, CNS: nil.', 'Febrile, not pale, not jaundiced. Chest clear. Abdomen soft, no splenomegaly.',
+                     '{"address":"Plot 7, Kapata","chief":"Mpezeni","district":"Chipata","religion":"Christian","next_of_kin_name":"John Tembo","next_of_kin_address":"Plot 7, Kapata"}',
+                     '{"admitted_to_ward":"Not admitted"}')
              RETURNING id`, [gf.id, b1.id, mary]);
-        await db.query(`INSERT INTO vitals (encounter_id, recorded_by, temperature_c, pulse_bpm, systolic_mmhg, diastolic_mmhg, resp_rate, spo2_pct, weight_kg, height_cm, pain_score)
-                        VALUES ($1, $2, 38.4, 98, 118, 76, 18, 98, 64, 160, 4)`, [enc.id, mary]);
+        await db.query(`INSERT INTO vitals (encounter_id, recorded_by, temperature_c, pulse_bpm, systolic_mmhg, diastolic_mmhg, resp_rate, spo2_pct, weight_kg, height_cm, pain_score, glucose_mmol_l, glucose_test, malaria_rdt)
+                        VALUES ($1, $2, 38.4, 98, 118, 76, 18, 98, 64, 160, 4, 5.8, 'rbs', 'positive')`, [enc.id, mary]);
         await db.query(`INSERT INTO diagnoses (encounter_id, icd10_code, icd10_title, certainty, is_primary) VALUES ($1, 'B54', 'Unspecified malaria', 'confirmed', true)`, [enc.id]);
         await db.query('UPDATE encounters SET signed_at = now() WHERE id = $1', [enc.id]);
 

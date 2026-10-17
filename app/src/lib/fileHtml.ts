@@ -2,7 +2,7 @@
 // prints or sends). Plain HTML and CSS so it looks the same from a phone or a browser.
 import type { PatientFile } from './api';
 import { formatDate, formatDateTime, placeText } from './format';
-import { VITALS } from '@/components/VisitRecord';
+import { cardForAge, cardTitle, diagnosisText, historyLines, observationLines, OUTCOME, PATIENT_DETAILS } from './recordCard';
 
 export const SUMMARY: [string, string][] = [
     ['allergies', 'Allergies'], ['chronic_conditions', 'Long-term conditions'], ['current_medicines', 'Current medicines'],
@@ -18,27 +18,28 @@ export function fileHtml(f: PatientFile, printedOn = new Date()): string {
     const p = f.patient;
     const sex = p.sex === 'female' ? 'Female' : p.sex === 'male' ? 'Male' : p.sex;
     const visits = f.encounters.map(e => {
+        const card = cardForAge(e.age_at_visit);
         const v = e.vitals[e.vitals.length - 1];
-        const vitals = v ? VITALS.filter(([k]) => v[k] !== null && v[k] !== undefined).map(([k, l, u]) => `${esc(l)} ${esc(v[k])}${u ? ' ' + esc(u) : ''}`).join(' · ') : '';
+        const det = e.patient_details || {};
+        const primary = e.diagnoses.find(d => d.is_primary) || e.diagnoses[0];
+        const section = (title: string, body: string) => `<h4>${esc(title)}</h4><table>${body}</table>`;
+        const triageSigns = e.triage ? [...e.triage.emergency_signs, ...e.triage.priority_signs] : [];
         return `
         <section class="visit">
-          <h3>${esc(formatDateTime(e.encounter_at))} · ${esc(e.module_name)}</h3>
-          <p class="by">${esc(e.practitioner_name)} (${esc(e.cadre_name)})${e.signed_at ? ' · signed' : ''}</p>
-          <table>
-            ${e.triage ? row('Triage', TRIAGE[e.triage.category] + ([...e.triage.emergency_signs, ...e.triage.priority_signs].length ? ': ' + [...e.triage.emergency_signs, ...e.triage.priority_signs].join(', ') : '')) : ''}
-            ${row('Reason for visit', e.presenting_complaint)}
-            ${row('History', e.history_of_complaint)}
-            ${row('Vital signs', vitals)}
-            ${e.diagnoses.map(d => row(d.is_primary ? 'Diagnosis' : 'Other diagnosis',
-                `${d.icd11_title || d.icd10_title || d.notes || ''}${d.icd10_code ? ` (ICD-10 ${d.icd10_code})` : ''}${d.icd11_code ? ` (ICD-11 ${d.icd11_code})` : ''}${d.certainty !== 'confirmed' ? ` — ${d.certainty}` : ''}`)).join('')}
-            ${row('Assessment', e.assessment_notes)}
-            ${e.medications.map(m => row('Medicine', [m.drug, m.dose, m.route, m.frequency, m.duration].filter(Boolean).join(' '))).join('')}
-            ${e.investigations.map(i => row('Test', `${i.test}${i.result ? ': ' + i.result : ` (${i.status.replace(/_/g, ' ')})`}`)).join('')}
-            ${row('Plan', e.plan)}
-            ${e.referral ? row('Referred to', `${e.referral.to_facility} (${e.referral.urgency}): ${e.referral.reason}`) : ''}
-            ${row('Follow-up', e.follow_up_on ? formatDate(e.follow_up_on) : null)}
-            ${e.amendments.map(a => row(`Correction ${formatDateTime(a.created_at)}`, `${a.field}: ${a.new_value} (${a.reason})`)).join('')}
-          </table>
+          <h3>${esc(e.module_code && e.module_code !== 'opd' ? e.module_name : cardTitle(card))} · ${esc(formatDateTime(e.encounter_at))}</h3>
+          ${e.triage ? section('Emergency triage (WHO ETAT)', row('Category', TRIAGE[e.triage.category] + (triageSigns.length ? ': ' + triageSigns.join(', ') : ''))) : ''}
+          ${section('Observations/vitals', observationLines(v).map(([l, val]) => row(l, val)).join('') || row('Recorded', 'None'))}
+          ${Object.keys(det).length ? section('Patient details', PATIENT_DETAILS.map(([k, l]) => row(l, det[k])).join('')) : ''}
+          ${section('Medical history', historyLines(e, card).map(([l, val]) => row(l, val || '—')).join(''))}
+          ${section('On examination', row('Findings', e.examination_notes || Object.entries(e.examination || {}).map(([k, x]) => `${k}: ${x.status === 'abnormal' ? x.findings : x.status}`).join('; ') || '—'))}
+          ${Object.keys(e.module_data || {}).length ? section(e.module_name, Object.entries(e.module_data).map(([k, val]) => row(k.replace(/_/g, ' '), Array.isArray(val) ? val.join(', ') : typeof val === 'boolean' ? (val ? 'Yes' : 'No') : val)).join('')) : ''}
+          ${section('Provisional diagnosis', e.diagnoses.map(d => row(d.is_primary ? 'Diagnosis' : 'Other diagnosis', diagnosisText(d))).join('') || row('Diagnosis', '—'))}
+          ${section('Laboratory investigations', e.investigations.map(i => row(i.test, i.result || i.status.replace(/_/g, ' '))).join('') || row('Tests', '—'))}
+          ${section('Management', row('Plan', e.plan || '—') + e.medications.map(m => row('Medicine', [m.drug, m.dose, m.route, m.frequency, m.duration].filter(Boolean).join(' '))).join('')
+              + (e.referral ? row('Referred to', `${e.referral.to_facility} (${e.referral.urgency}): ${e.referral.reason}`) : '') + row('Review', e.follow_up_on ? formatDate(e.follow_up_on) : null))}
+          ${section('Diagnosis', row('OPD diagnosis', primary ? diagnosisText(primary) : '—') + OUTCOME.map(([k, l]) => row(l, e.outcome?.[k])).join(''))}
+          ${section('Staff', row('Staff', `${e.practitioner_name} (${e.cadre_name})`) + row('Signed', e.signed_at ? formatDateTime(e.signed_at) : 'Not signed'))}
+          ${e.amendments.length ? section('Corrections', e.amendments.map(a => row(formatDateTime(a.created_at), `${a.field}: ${a.new_value} (${a.reason})`)).join('')) : ''}
         </section>`;
     }).join('');
 
@@ -50,7 +51,8 @@ export function fileHtml(f: PatientFile, printedOn = new Date()): string {
   header { border-bottom: 3px solid #0B6E69; padding-bottom: 10px; margin-bottom: 16px; }
   .brand { color: #0B6E69; font-weight: 700; letter-spacing: .02em; }
   h1 { font-size: 22px; margin: 6px 0 2px; } h2 { font-size: 15px; color: #0B6E69; margin: 22px 0 8px; }
-  h3 { font-size: 13.5px; margin: 0; } .by { color: #5A6B73; margin: 2px 0 8px; }
+  h3 { font-size: 13.5px; margin: 0 0 4px; } h4 { font-size: 10.5px; letter-spacing: .06em; color: #0B6E69; margin: 10px 0 2px; text-transform: uppercase; }
+  td { white-space: pre-line; }
   table { width: 100%; border-collapse: collapse; } th, td { text-align: left; vertical-align: top; padding: 4px 6px; border-bottom: 1px solid #E3E9EB; }
   th { width: 34%; color: #5A6B73; font-weight: 600; }
   .visit { border: 1px solid #D9E1E4; border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; page-break-inside: avoid; }

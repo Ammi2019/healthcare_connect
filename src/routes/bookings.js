@@ -195,8 +195,12 @@ router.get('/:id', async (req, res) => {
     const { b, side } = await loadBooking(req);
     const out = shape(b, side);
     if (side === 'practitioner') {
-        const { rows: [a] } = await pool.query('SELECT can_access_patient_file($1, $2) AS ok', [b.practitioner_id, b.patient_id]);
+        const { rows: [a] } = await pool.query(
+            `SELECT can_access_patient_file($1, $2) AS ok,
+                    (SELECT json_build_object('id', id, 'signed', signed_at IS NOT NULL) FROM encounters WHERE booking_id = $3) AS encounter`,
+            [b.practitioner_id, b.patient_id, b.id]);
         out.file_access = a.ok;
+        out.encounter = a.encounter;   // the assessment (record card) for this visit, if started
     }
     res.json({ booking: out });
 });

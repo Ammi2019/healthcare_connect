@@ -197,7 +197,7 @@ Booking a visit does **not** open the file.
 
 ### Step 8 — the standard assessment (`routes/encounters.js`)
 
-The order follows an OPD Medical Encounter in **SmartCare Pro**, Zambia's national EHR:
+For general patients the record is the **OPD Patient Record Card** (adult from 15 years, paediatric under 15), copied from the paper cards; `db/migrations/010_opd_record_card.sql` lists where each line of the card is stored. The API adds the card's extra parts to the steps below: `patient_details`, `examination_notes` and `outcome` in `PUT /api/encounters/:id`, the immunisation ticks in `histories.paediatric.immunisations`, and `glucose_test` (RBS/FBS) and `malaria_rdt` in the vitals. `GET /api/encounters/:id` says which card to use (`card: adult | paediatric`). A provisional diagnosis can be written in words, without a code.
 
 | Step | Endpoint | Checks |
 | --- | --- | --- |
@@ -206,7 +206,7 @@ The order follows an OPD Medical Encounter in **SmartCare Pro**, Zambia's nation
 | Vitals and anthropometry | `POST …/vitals` | Ranges; diastolic below systolic; BMI calculated by the database |
 | Triage (children) | `PUT …/triage` | WHO ETAT. The database calculates the category and reasons, and refuses adults |
 | Diagnosis | `POST …/diagnoses` | ICD-11 and/or ICD-10 code format; one primary; Zambia STG section linked automatically when known |
-| Sign | `POST …/sign` | Reason, vitals, examination, a primary diagnosis, plan, required module fields, and triage for children; then locked for good |
+| Sign | `POST …/sign` | Chief complaints, observations, examination findings, a provisional diagnosis, management, required module fields, and triage for children; then locked for good |
 | Correct | `POST …/amendments` | Only after signing; field, new value and reason |
 
 **ETAT in one paragraph:** if any emergency sign is present (obstructed or absent breathing, severe respiratory distress, central cyanosis, shock, coma, convulsing, severe dehydration) the child is **emergency**. Otherwise, any priority sign (tiny baby under 2 months, very hot, trauma, severe pallor, poisoning, severe pain, respiratory distress, restless or lethargic, urgent referral, severe wasting, oedema of both feet, major burns) makes them **priority**. Otherwise they are **non-urgent**. This lives in `triage_calculate()` in the database, so no one can type a different category.

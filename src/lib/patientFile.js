@@ -33,7 +33,8 @@ async function buildPatientFile(patientId, { draftsBy = null } = {}) {
                 e.practitioner_id, pp.full_name AS practitioner_name, c.name AS cadre_name,
                 e.presenting_complaint, e.history_of_complaint, e.systems_review, e.histories, e.examination,
                 e.module_data, e.assessment_notes, e.investigations, e.medications, e.plan, e.referral,
-                e.follow_up_on, e.signed_at
+                e.follow_up_on, e.signed_at, e.created_at, e.patient_details, e.examination_notes, e.outcome,
+                date_part('year', age(e.encounter_at, (SELECT date_of_birth FROM patients WHERE id = f.patient_id)))::int AS age_at_visit
          FROM encounters e
          JOIN patient_files f ON f.id = e.patient_file_id
          JOIN assessment_modules m ON m.code = e.module_code

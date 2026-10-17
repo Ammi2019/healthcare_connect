@@ -4,6 +4,7 @@
 //                  mark a no-show, cancel
 //   in_progress -> check out
 //   any time    -> open the patient's file once the patient has approved access
+//   with access -> start or open the OPD patient record card (the assessment) for this visit
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Location from 'expo-location';
@@ -29,6 +30,16 @@ export default function WorkBooking() {
     const [panel, setPanel] = useState<'cancel' | 'access' | null>(null);
     const [reason, setReason] = useState('');
     const [scope, setScope] = useState<'single_visit' | 'ongoing'>('single_visit');
+
+    async function openCard() {
+        if (data?.booking.encounter) { router.push(`/work/assessment/${data.booking.encounter.id}`); return; }
+        setBusy('card'); setMsg(null);
+        try {
+            const r = await api<{ encounter_id: string }>('/encounters', { method: 'POST', body: { booking_id: id } });
+            router.push(`/work/assessment/${r.encounter_id}`);
+            await reload();
+        } catch (e) { setMsg({ tone: 'danger', text: formError(e).message }); } finally { setBusy(null); }
+    }
 
     async function act(name: string, path: string, body?: object, done?: string) {
         setBusy(name); setMsg(null);
@@ -82,10 +93,18 @@ export default function WorkBooking() {
             </View>
 
             <Heading>Patient file</Heading>
+            {b.encounter || (b.file_access && (b.status === 'confirmed' || b.status === 'in_progress')) ? (
+                <>
+                    <Button title={b.encounter ? (b.encounter.signed ? 'View the signed record card' : 'Continue the record card') : 'Start the patient record card'}
+                        onPress={openCard} busy={busy === 'card'} />
+                    <Small>{b.patient.age !== null && b.patient.age < 15 ? 'Paediatric' : 'Adult'} OPD patient record card: observations, history, examination, diagnosis and management.</Small>
+                    <View style={{ height: space.sm }} />
+                </>
+            ) : null}
             {b.file_access ? (
                 <>
                     <Notice tone="success" text="The patient has allowed you to open their file." />
-                    <Button title="Open the patient's file" onPress={() => router.push(`/work/patient/${b.patient.id}`)} />
+                    <Button title="Open the patient's file" kind="secondary" onPress={() => router.push(`/work/patient/${b.patient.id}`)} />
                 </>
             ) : open || b.status === 'in_progress' ? (
                 panel === 'access' ? (

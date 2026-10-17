@@ -4,8 +4,8 @@
 -- (set clinically_reviewed = true once approved). Safe to run again.
 
 INSERT INTO assessment_modules (code, name, category, description, sex, min_age_years, max_age_years, fields, sort_order) VALUES
-('opd', 'Medical Encounter (OPD)', 'core',
- 'General outpatient assessment: complaints and histories, vitals, examination, diagnosis and plan.',
+('opd', 'OPD Patient Record Card', 'core',
+ 'Standard assessment for general patients: the adult card from 15 years, the paediatric card under 15.',
  'any', NULL, NULL, '[]', 10),
 
 ('under_five', 'Under Five', 'programme',

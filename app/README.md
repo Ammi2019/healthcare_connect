@@ -86,6 +86,7 @@ npx expo install expo@^58 --fix
 | When I work | Weekly hours and visit length | `/practitioner/availability` |
 | My public profile | About me, languages, fee, visit types, travel distance, base location | `/practitioner/profile` |
 | **Bookings** → booking | Confirm or decline; ask the patient for file access; check in and out (GPS for home visits); no-show; cancel; call; directions | `/bookings/:id/*` |
+| **Patient record card** (from the booking) | The OPD Patient Record Card, adult or paediatric by age: observations, patient details, medical history (with the immunisation ticks for children), on examination, provisional diagnosis, investigations, management, the diagnosis box; WHO ETAT for children; save as draft, then sign | `/encounters/*` |
 | Patient file | Read the patient's file once they approve (recorded in their access log) | `/patients/:id/file` |
 
 **Demo health worker:** `0971000001` (Mary Banda, nurse), password `Demo-pass-123`.
@@ -116,7 +117,7 @@ app/
     │   ├── (auth)/       welcome, sign in, sign up
     │   ├── (tabs)/       patient tabs: Find care, My bookings, My file, Account
     │   ├── work/         health-worker area: (tabs) Home, Bookings, Account; booking, patient file,
-    │   │                 documents, pledge, equipment, availability, profile
+    │   │                 documents, pledge, equipment, availability, profile, assessment/[id] (record card)
     │   ├── review/       verifier and admin area: (tabs) To review, Account; practitioner/[id] review
     │   ├── health-file.tsx   the patient's complete file, read-only
     │   ├── practitioner/[id].tsx, booking/[id].tsx, visit/[id].tsx
@@ -130,6 +131,7 @@ app/
     │   ├── storage.ts    keeps the token: secure storage on phones, browser storage on the web
     │   ├── useApi.ts     loads a screen's data and reloads it when you come back
     │   ├── format.ts     dates and times always in Zambian time; labels
+    │   ├── recordCard.ts the OPD Patient Record Card's sections and labels (form, record view and PDF share them)
     │   ├── fileHtml.ts   the patient file as a printable page; fileExport.ts (.web.ts) makes the PDF, prints, shares
     │   ├── protectedFile.ts (.web.ts)  opens documents that need the sign-in token (reviewers)
     │   └── config.ts     API address
@@ -174,6 +176,5 @@ The app IDs are `zm.healthcareconnect.app`; change them in `app.json` before pub
 
 ## Next
 
-- The assessment form for health workers
 - Adding dependants (a parent's children) and switching between them
 - A map for the home-visit pin, instead of "use my current location"

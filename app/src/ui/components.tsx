@@ -187,6 +187,22 @@ export function Row({ label, value }: { label: string; value: ReactNode }) {
 
 export function Gap({ size = space.md }: { size?: number }) { return <View style={{ height: size }} />; }
 
+// ---------- Tick box ----------
+export function Check({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+    const c = useColors();
+    return (
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked, disabled: !!disabled }} accessibilityLabel={label}
+            disabled={disabled} onPress={() => onChange(!checked)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 40, opacity: disabled ? 0.6 : 1 }}>
+            <View style={{ width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: checked ? c.primary : c.border,
+                backgroundColor: checked ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                {checked ? <Text style={{ color: c.primaryText, fontWeight: '700', fontSize: 14 }}>✓</Text> : null}
+            </View>
+            <Text style={{ flex: 1, color: c.text, fontSize: font.body }}>{label}</Text>
+        </Pressable>
+    );
+}
+
 const styles = StyleSheet.create({
     page: { padding: space.lg, paddingBottom: space.xxl, flexGrow: 1 },
     column: { width: '100%', maxWidth: 640, alignSelf: 'center' },   // comfortable reading width on tablets and desktop

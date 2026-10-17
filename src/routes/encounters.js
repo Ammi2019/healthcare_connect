@@ -1,5 +1,7 @@
-// The standard patient assessment (one "encounter" per visit), structured like SmartCare Pro's
-// OPD Medical Encounter:
+// The standard patient assessment (one "encounter" per visit). For general patients it is the
+// OPD Patient Record Card: the adult card from 15 years, the paediatric card under 15 (see
+// db/migrations/010_opd_record_card.sql for how each line of the card is stored). Programme
+// modules (Under Five, Antenatal ...) add their own fields to the card. The record covers:
 //
 //   1. Reason for encounter / chief complaints  (Subjective)
 //   2. Complaints and histories                 incl. Obs & Gynae (women) and paediatric history (children)
@@ -34,6 +36,22 @@ const EXAM_STATUS = ['normal', 'abnormal', 'not_examined'];
 const HISTORY_FIELDS = ['past_medical', 'past_surgical', 'drug_history', 'allergies', 'family_history', 'social_history'];
 const OBS_GYNAE_FIELDS = ['lmp', 'gravida', 'para', 'menstrual_history', 'contraception', 'last_cervical_screening'];
 const PAEDIATRIC_FIELDS = ['birth_history', 'immunisation_history', 'feeding_history', 'developmental_history'];
+const CHILD_AGE = 15;   // the paediatric card (and WHO ETAT triage) is used under this age
+
+// The paediatric card's immunisation ticks (Zambia's childhood schedule as printed on the card)
+const IMMUNISATIONS = {
+    bcg_opv0: 'BCG + OPV 0',
+    dose1: 'OPV 1 + HepB-Hib 1 + PCV 1 + Rota 1',
+    dose2: 'OPV 2 + HepB-Hib 2 + PCV 2 + Rota 2',
+    dose3: 'OPV 3 + HepB-Hib 3 + PCV 3 + Rota 3',
+    opv4: 'OPV 4',
+    measles_9m: 'Measles (9 months)',
+    measles_18m: 'Measles (18 months)'
+};
+// The card's patient details and diagnosis box
+const PATIENT_DETAIL_FIELDS = ['address', 'chief', 'district', 'religion', 'next_of_kin_name', 'next_of_kin_address'];
+const OUTCOME_FIELDS = ['admitted_to_ward', 'final_diagnosis', 'unconfirmed_diagnosis'];
+const cardFor = age => (age !== null && age !== undefined && age < CHILD_AGE ? 'paediatric' : 'adult');
 
 // WHO ETAT signs (see db/migrations/007): key -> label
 const ETAT_EMERGENCY = {
@@ -86,8 +104,12 @@ router.post('/', async (req, res) => {
     const { rows: [b] } = await pool.query(
         `SELECT b.id, b.status, b.practitioner_id, b.patient_id, f.id AS file_id, p.sex,
                 date_part('year', age(p.date_of_birth))::int AS age_years,
-                can_access_patient_file(b.practitioner_id, b.patient_id) AS access
+                can_access_patient_file(b.practitioner_id, b.patient_id) AS access,
+                concat_ws(', ', NULLIF(p.address_text, ''), t.name) AS address, d.name AS district, p.next_of_kin_name,
+                (SELECT e.patient_details FROM encounters e WHERE e.patient_file_id = f.id AND e.patient_details <> '{}'
+                 ORDER BY e.encounter_at DESC LIMIT 1) AS last_details
          FROM bookings b JOIN patients p ON p.id = b.patient_id JOIN patient_files f ON f.patient_id = p.id
+         LEFT JOIN districts d ON d.id = p.district_id LEFT JOIN towns t ON t.id = p.town_id
          WHERE b.id = $1`, [bookingId]);
     if (!b || b.practitioner_id !== req.user.id) throw notFound('Booking not found.');
     if (!['confirmed', 'in_progress'].includes(b.status)) throw conflict('Start the assessment from a confirmed or in-progress booking.');
@@ -95,14 +117,20 @@ router.post('/', async (req, res) => {
     const m = await loadModule(moduleCode);
     const unfit = moduleFitsPatient(m, { sex: b.sex, age_years: b.age_years });
     if (unfit) throw conflict(unfit);
+    // The card's patient details start from the last visit's card, then the patient's profile
+    const details = { ...(b.last_details || {}) };
+    for (const [k, v] of Object.entries({ address: b.address, district: b.district, next_of_kin_name: b.next_of_kin_name })) {
+        if (!details[k] && v) details[k] = v;
+    }
     const { rows: [e] } = await pool.query(
-        `INSERT INTO encounters (patient_file_id, booking_id, practitioner_id, module_code) VALUES ($1, $2, $3, $4) RETURNING id`,
-        [b.file_id, b.id, req.user.id, m.code]);
+        `INSERT INTO encounters (patient_file_id, booking_id, practitioner_id, module_code, patient_details) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [b.file_id, b.id, req.user.id, m.code, details]);
     await audit(req, 'encounter.start', 'patient', b.patient_id, { encounter_id: e.id, module: m.code });
     res.status(201).json({
         encounter_id: e.id,
+        card: cardFor(b.age_years),
         module: { code: m.code, name: m.name, fields: m.fields },
-        triage_required: b.age_years !== null && b.age_years < 15,
+        triage_required: b.age_years !== null && b.age_years < CHILD_AGE,
         exam_systems: EXAM_SYSTEMS
     });
 });
@@ -116,8 +144,20 @@ router.get('/:id', async (req, res) => {
         `SELECT d.*, s.stg_section, s.stg_page FROM diagnoses d LEFT JOIN stg_links s ON s.id = d.stg_link_id
          WHERE d.encounter_id = $1 ORDER BY d.is_primary DESC, d.id`, [e.id]);
     const { rows: amendments } = await pool.query('SELECT * FROM encounter_amendments WHERE encounter_id = $1 ORDER BY created_at', [e.id]);
+    const { rows: [p] } = await pool.query(
+        `SELECT p.full_name, p.patient_number, p.sex, p.date_of_birth, pp.full_name AS practitioner_name, c.name AS cadre_name
+         FROM patients p, practitioner_profiles pp JOIN cadres c ON c.code = pp.cadre_code
+         WHERE p.id = $1 AND pp.user_id = $2`, [e.patient_id, e.practitioner_id]);
     const { module_fields, date_of_birth, ...rest } = e;
-    res.json({ encounter: { ...rest, status: e.signed_at ? 'signed' : 'draft', vitals, triage: triage || null, diagnoses, amendments }, module_fields });
+    res.json({
+        encounter: { ...rest, status: e.signed_at ? 'signed' : 'draft', vitals, triage: triage || null, diagnoses, amendments },
+        module_fields,
+        card: cardFor(e.patient_age),
+        patient: { full_name: p.full_name, patient_number: p.patient_number, sex: p.sex, date_of_birth: p.date_of_birth, age_years: e.patient_age },
+        staff: { name: p.practitioner_name, cadre: p.cadre_name },
+        immunisations: IMMUNISATIONS,
+        etat: { emergency: ETAT_EMERGENCY, priority: ETAT_PRIORITY }
+    });
 });
 
 // ---------- Write the assessment (draft only) ----------
@@ -135,7 +175,7 @@ router.put('/:id', async (req, res) => {
     const body = req.body || {};
     const v = check(body);
     const set = {};
-    for (const k of ['presenting_complaint', 'history_of_complaint', 'systems_review', 'assessment_notes', 'plan']) {
+    for (const k of ['presenting_complaint', 'history_of_complaint', 'systems_review', 'examination_notes', 'assessment_notes', 'plan']) {
         if (k in body) set[k] = v.string(k, { max: 8000 });
     }
     if ('follow_up_on' in body) set.follow_up_on = v.date('follow_up_on', { label: 'Follow-up date' });
@@ -149,8 +189,15 @@ router.put('/:id', async (req, res) => {
                 else h.obs_gynae = pickText(body.histories.obs_gynae, OBS_GYNAE_FIELDS);
             }
             if (body.histories.paediatric) {
-                if (e.patient_age !== null && e.patient_age >= 15) v.fail('histories', 'Paediatric history is for children.');
-                else h.paediatric = pickText(body.histories.paediatric, PAEDIATRIC_FIELDS);
+                if (e.patient_age !== null && e.patient_age >= CHILD_AGE) v.fail('histories', 'Paediatric history is for children.');
+                else {
+                    h.paediatric = pickText(body.histories.paediatric, PAEDIATRIC_FIELDS);
+                    const given = body.histories.paediatric.immunisations;
+                    if (given !== undefined) {
+                        if (!Array.isArray(given) || given.some(k => !IMMUNISATIONS[k])) v.fail('histories', `Immunisations: choose from ${Object.keys(IMMUNISATIONS).join(', ')}.`);
+                        else h.paediatric.immunisations = Object.keys(IMMUNISATIONS).filter(k => given.includes(k));   // card order
+                    }
+                }
             }
             set.histories = JSON.stringify(h);
         }
@@ -167,6 +214,14 @@ router.put('/:id', async (req, res) => {
             }
             set.examination = JSON.stringify(ex);
         }
+    }
+    if ('patient_details' in body) {
+        if (!isPlainObject(body.patient_details)) v.fail('patient_details', 'Must be an object.');
+        else set.patient_details = JSON.stringify(pickText(body.patient_details, PATIENT_DETAIL_FIELDS));
+    }
+    if ('outcome' in body) {
+        if (!isPlainObject(body.outcome)) v.fail('outcome', 'Must be an object.');
+        else set.outcome = JSON.stringify(pickText(body.outcome, OUTCOME_FIELDS));
     }
     if ('module_data' in body) {
         const { clean, errors } = validateModuleData(e.module_fields, body.module_data);
@@ -218,7 +273,11 @@ router.post('/:id/vitals', async (req, res) => {
     };
     const vals = {};
     for (const [k, [min, max, integer]] of Object.entries(F)) vals[k] = v.number(k, { min, max, integer: !!integer });
-    if (Object.values(vals).every(x => x === null)) v.fail('vitals', 'Record at least one measurement.');
+    vals.glucose_test = v.oneOf('glucose_test', ['rbs', 'fbs'], { label: 'RBS or FBS' });
+    vals.malaria_rdt = v.oneOf('malaria_rdt', ['positive', 'negative', 'invalid', 'not_done'], { label: 'RDT' });
+    if (vals.glucose_test && vals.glucose_mmol_l === null) v.fail('glucose_mmol_l', 'Enter the blood glucose value.');
+    if (vals.glucose_mmol_l !== null && !vals.glucose_test) vals.glucose_test = 'rbs';
+    if (Object.entries(vals).every(([k, x]) => x === null || k === 'glucose_test')) v.fail('vitals', 'Record at least one measurement.');
     if (vals.systolic_mmhg !== null && vals.diastolic_mmhg !== null && vals.diastolic_mmhg >= vals.systolic_mmhg) v.fail('diastolic_mmhg', 'Diastolic must be lower than systolic.');
     v.done();
     const keys = Object.keys(vals).filter(k => vals[k] !== null);
@@ -261,6 +320,8 @@ router.put('/:id/triage', async (req, res) => {
 
 // POST /api/encounters/:id/diagnoses
 //   { icd11_code?, icd11_title?, icd10_code?, icd10_title?, certainty: working|differential|confirmed, is_primary?, notes? }
+// The card's "Provisional diagnosis" can be written in words (notes) without a code; certainty
+// 'working' is the provisional diagnosis. A code is recommended for reporting.
 // The matching Zambia treatment-guideline section is linked automatically when one is known.
 router.post('/:id/diagnoses', async (req, res) => {
     const e = await loadOwn(req);
@@ -275,7 +336,7 @@ router.post('/:id/diagnoses', async (req, res) => {
         is_primary: v.bool('is_primary') === true,
         notes: v.string('notes', { max: 1000 })
     };
-    if (!d.icd11_code && !d.icd10_code) v.fail('icd11_code', 'Give an ICD-11 or ICD-10 code.');
+    if (!d.icd11_code && !d.icd10_code && !d.notes) v.fail('notes', 'Write the diagnosis, or give an ICD-10 or ICD-11 code.');
     if (d.icd11_code && !d.icd11_title) v.fail('icd11_title', 'Give the ICD-11 title as well.');
     v.done();
     if (d.icd10_code) d.icd10_code = d.icd10_code.toUpperCase();
@@ -304,18 +365,18 @@ router.post('/:id/sign', async (req, res) => {
     const e = await loadOwn(req);
     mustBeDraft(e);
     const missing = {};
-    if (!e.presenting_complaint) missing.presenting_complaint = 'Record the reason for the encounter.';
+    if (!e.presenting_complaint) missing.presenting_complaint = 'Record the chief complaints.';
     const { rows: [counts] } = await pool.query(
         `SELECT (SELECT count(*) FROM vitals WHERE encounter_id = $1)::int AS vitals,
                 (SELECT count(*) FROM diagnoses WHERE encounter_id = $1)::int AS diagnoses,
                 (SELECT count(*) FROM diagnoses WHERE encounter_id = $1 AND is_primary)::int AS primary_dx,
                 EXISTS (SELECT 1 FROM triage_assessments WHERE encounter_id = $1) AS triaged`, [e.id]);
     if (!counts.vitals) missing.vitals = 'Record vital signs.';
-    if (!Object.keys(e.examination || {}).length) missing.examination = 'Record the examination.';
-    if (!counts.diagnoses) missing.diagnoses = 'Add at least one diagnosis.';
+    if (!e.examination_notes && !Object.keys(e.examination || {}).length) missing.examination = 'Record the findings on examination.';
+    if (!counts.diagnoses) missing.diagnoses = 'Add the provisional diagnosis.';
     else if (!counts.primary_dx) missing.diagnoses = 'Mark one diagnosis as primary.';
-    if (!e.plan) missing.plan = 'Record the treatment plan.';
-    if (e.patient_age !== null && e.patient_age < 15 && !counts.triaged) missing.triage = 'Children must be triaged (WHO ETAT).';
+    if (!e.plan) missing.plan = 'Record the management.';
+    if (e.patient_age !== null && e.patient_age < CHILD_AGE && !counts.triaged) missing.triage = 'Children must be triaged (WHO ETAT).';
     const { errors } = validateModuleData(e.module_fields, e.module_data, { forSigning: true });
     for (const [k, msg] of Object.entries(errors)) missing['module_data.' + k] = msg;
     if (Object.keys(missing).length) throw badRequest('The assessment is not complete.', missing);
@@ -344,3 +405,4 @@ module.exports = router;
 module.exports.ETAT_EMERGENCY = ETAT_EMERGENCY;
 module.exports.ETAT_PRIORITY = ETAT_PRIORITY;
 module.exports.EXAM_SYSTEMS = EXAM_SYSTEMS;
+module.exports.IMMUNISATIONS = IMMUNISATIONS;

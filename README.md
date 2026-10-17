@@ -157,21 +157,24 @@ Every scan and council check is kept permanently (`credential_checks`), and ever
 | An administrator | Any file, no reason needed, and can share it with anyone (owner's decision). Every view and share is in the audit log and the patient is notified. |
 | Someone outside the platform | Only with a share link, which always has an expiry date (up to 90 days) and a view limit. |
 
-### The standard assessment
+### The standard assessment: the OPD Patient Record Card
 
-The assessment follows the order of an OPD Medical Encounter in **SmartCare Pro**, Zambia's national electronic health record:
+General patients are assessed on the **OPD Patient Record Card**, copied from the paper cards (without their letterhead): the **adult card** from 15 years, the **paediatric card** under 15. The health worker fills it in, in the card's order:
 
-1. reason for the encounter
-2. complaints and histories (with Obs & Gynae for women and paediatric history for children)
-3. vitals and anthropometry (including MUAC and head circumference) and a pain score
-4. **WHO ETAT triage** for children
-5. examination by system
-6. the module's own fields
-7. diagnosis with ICD-11 or ICD-10 codes, linked to the Zambia treatment guidelines
-8. investigations, medicines, the plan, referral and follow-up
-9. signing
+1. **Record no.** (the patient number), date and time of registration
+2. **Observations/vitals**: BP, pulse, temperature, weight, RBS/FBS, malaria RDT
+3. **Patient details**: name, age, sex, address, chief, district, religion, next of kin and their address (filled in from the last visit and the patient's profile)
+4. **Medical history**: chief complaints, history of presenting complaints, review of systems (CVS, RS, GIT, GUT, MS, CNS), then
+   * adult: LMP (women), past medical, drug, family and social history
+   * child: birth/neonatal history, the **immunisation ticks** (BCG + OPV 0 … Measles 18 months), past medical, drug and family history
+5. **On examination**
+6. **Provisional diagnosis** (in words; an ICD-10 code is optional and helps reporting)
+7. **Laboratory investigations**
+8. **Management** (and medicines)
+9. The card's **diagnosis box**: OPD diagnosis, admitted to ward, final and unconfirmed diagnosis on discharge/death
+10. **Staff**, signature and time
 
-Modules: OPD, Under Five, Antenatal, Family Planning and TB Screening. Their fields are data in `assessment_modules` (`db/seeds/002_assessment_modules.sql`), so more modules can be added without code. A record cannot be signed until it is complete, and children cannot be signed off without triage. The triage category is calculated by the database from the signs, never typed in.
+Children are also triaged with **WHO ETAT**; the database works out the category from the signs. Programme modules (Under Five, Antenatal, Family Planning, TB Screening) add their own fields to the card; they are data in `assessment_modules` (`db/seeds/002_assessment_modules.sql`). A card cannot be signed without the chief complaints, observations, examination findings, a provisional diagnosis and management (and triage for children). Once signed it never changes; corrections are added as amendments. The patient sees the same card in their file and in the PDF.
 
 ### How a booking works
 

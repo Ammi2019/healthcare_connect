@@ -119,7 +119,7 @@ export type Consent = {
 
 export type Encounter = {
     id: string; encounter_at: string; module_name: string; practitioner_name: string; cadre_name: string;
-    presenting_complaint: string | null; history_of_complaint: string | null;
+    presenting_complaint: string | null; history_of_complaint: string | null; systems_review?: string | null;
     histories: Record<string, any>; examination: Record<string, { status: string; findings: string | null }>;
     module_data: Record<string, any>; assessment_notes: string | null; plan: string | null;
     investigations: { test: string; status: string; result: string | null }[];
@@ -129,6 +129,9 @@ export type Encounter = {
     triage: { category: 'emergency' | 'priority' | 'non_urgent'; emergency_signs: string[]; priority_signs: string[] } | null;
     diagnoses: { id: number; icd11_code: string | null; icd11_title: string | null; icd10_code: string | null; icd10_title: string | null; certainty: string; is_primary: boolean; notes: string | null; stg_section: string | null }[];
     amendments: { id: number; field: string; new_value: string; reason: string; created_at: string }[];
+    // OPD Patient Record Card
+    module_code?: string; created_at?: string; age_at_visit?: number | null;
+    patient_details?: Record<string, string>; examination_notes?: string | null; outcome?: Record<string, string>;
 };
 
 export type PatientFile = {
@@ -165,6 +168,7 @@ export type WorkerBooking = Omit<Booking, 'patient' | 'visit'> & {
     patient: { id: string; number: string; name: string; sex: string; age: number | null; phone?: string };
     visit?: { distance_km: string | null; latitude?: number; longitude?: number; landmarks?: string | null };
     file_access?: boolean;
+    encounter?: { id: string; signed: boolean } | null;
 };
 export type ScanCheck = { field: string; label: string; expected?: string | null; found: string | null; ok: boolean };
 export type ScanSummary = { outcome: 'match' | 'mismatch' | 'unreadable' | 'error'; checked_at: string; hint: string | null; checks: ScanCheck[] };

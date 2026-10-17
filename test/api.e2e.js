@@ -427,8 +427,25 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             r = await call('POST', '/encounters', { token: S.nurse, json: { booking_id: S.booking } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.enc = r.data.encounter_id;
             assert.strictEqual(r.data.triage_required, false);
+            assert.strictEqual(r.data.card, 'adult', 'adult OPD record card');
             assert.strictEqual((await call('POST', '/encounters', { token: S.nurse, json: { booking_id: S.booking } })).status, 409, 'one assessment per booking');
             const E = `/encounters/${S.enc}`;
+            r = await call('GET', E, { token: S.nurse });
+            assert.strictEqual(r.data.card, 'adult');
+            assert.ok(r.data.encounter.patient_details.district, 'card details start from the patient profile');
+            assert.match(r.data.patient.patient_number, /^HC\d{6}-\d{2}$/);
+            r = await call('GET', `/bookings/${S.booking}`, { token: S.nurse });
+            assert.strictEqual(r.data.booking.encounter.id, S.enc, 'the booking links to its record card');
+            r = await call('PUT', E, { token: S.nurse, json: {
+                patient_details: { address: 'House 4, Kapata', chief: 'Chief Mpezeni', district: 'Chipata', religion: 'Christian', next_of_kin_name: 'John Tembo', next_of_kin_address: 'House 4, Kapata', shoe_size: '7' },
+                systems_review: 'CVS, RS: nil. GIT: poor appetite.',
+                examination_notes: 'Febrile to touch. Abdominal wound: 4 cm erythema, purulent discharge.',
+                outcome: { admitted_to_ward: 'Not admitted' } } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            const { rows: [card] } = await pool.query('SELECT patient_details, outcome FROM encounters WHERE id = $1', [S.enc]);
+            assert.strictEqual(card.patient_details.chief, 'Chief Mpezeni');
+            assert.ok(!('shoe_size' in card.patient_details), 'only the card\'s fields are kept');
+            assert.strictEqual(card.outcome.admitted_to_ward, 'Not admitted');
             r = await call('PUT', E, { token: S.nurse, json: { examination: { lungs: { status: 'normal' } } } });
             assert.strictEqual(r.status, 400, 'unknown examination system');
             r = await call('PUT', E, { token: S.nurse, json: { examination: { skin: { status: 'abnormal' } } } });
@@ -445,13 +462,17 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             for (const k of ['vitals', 'diagnoses', 'plan']) assert.ok(r.data.details[k], k + ' missing');
             r = await call('POST', `${E}/vitals`, { token: S.nurse, json: { systolic_mmhg: 80, diastolic_mmhg: 90 } });
             assert.strictEqual(r.status, 400, 'diastolic above systolic');
-            r = await call('POST', `${E}/vitals`, { token: S.nurse, json: { temperature_c: 37.9, pulse_bpm: 96, systolic_mmhg: 118, diastolic_mmhg: 76, resp_rate: 18, spo2_pct: 98, weight_kg: 64, height_cm: 160, muac_cm: 27, pain_score: 6 } });
+            r = await call('POST', `${E}/vitals`, { token: S.nurse, json: { glucose_test: 'fbs' } });
+            assert.strictEqual(r.status, 400, 'FBS needs a value');
+            r = await call('POST', `${E}/vitals`, { token: S.nurse, json: { temperature_c: 37.9, pulse_bpm: 96, systolic_mmhg: 118, diastolic_mmhg: 76, resp_rate: 18, spo2_pct: 98, weight_kg: 64, height_cm: 160, muac_cm: 27, pain_score: 6, glucose_mmol_l: 5.4, glucose_test: 'fbs', malaria_rdt: 'negative' } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data));
             assert.strictEqual(Number(r.data.vitals.bmi), 25);
+            assert.strictEqual(r.data.vitals.glucose_test, 'fbs');
+            assert.strictEqual(r.data.vitals.malaria_rdt, 'negative');
             r = await call('PUT', `${E}/triage`, { token: S.nurse, json: { avpu: 'A' } });
             assert.strictEqual(r.status, 409, 'ETAT is for children'); assert.match(r.data.error, /children/);
-            r = await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { notes: 'no code' } });
-            assert.strictEqual(r.status, 400);
+            r = await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { certainty: 'working' } });
+            assert.strictEqual(r.status, 400, 'a diagnosis needs words or a code');
             r = await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { icd10_code: 't81.4', icd10_title: 'Infection following a procedure', certainty: 'confirmed', is_primary: true } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data)); assert.strictEqual(r.data.diagnosis.icd10_code, 'T81.4');
             r = await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { icd10_code: 'L03.3', icd10_title: 'Cellulitis of trunk', certainty: 'differential', is_primary: true } });
@@ -489,7 +510,16 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual(r.status, 409, 'Antenatal does not fit a boy');
             r = await call('POST', '/encounters', { token: S.nurse, json: { booking_id: booking, module_code: 'under_five' } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data)); assert.strictEqual(r.data.triage_required, true);
+            assert.strictEqual(r.data.card, 'paediatric', 'paediatric OPD record card for a child');
             const E = `/encounters/${r.data.encounter_id}`;
+            r = await call('PUT', E, { token: S.nurse, json: { histories: { paediatric: { immunisations: ['bcg_opv0', 'yellow_fever'] } } } });
+            assert.strictEqual(r.status, 400, 'only the card\'s immunisations');
+            r = await call('PUT', E, { token: S.nurse, json: { histories: { paediatric: { birth_history: 'Term, SVD, cried at birth', immunisations: ['dose1', 'bcg_opv0'] } } } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            const { rows: [ph] } = await pool.query('SELECT histories FROM encounters WHERE id = $1', [E.split('/')[2]]);
+            assert.deepStrictEqual(ph.histories.paediatric.immunisations, ['bcg_opv0', 'dose1'], 'kept in the card\'s order');
+            r = await call('POST', `${E}/diagnoses`, { token: S.nurse, json: { notes: 'Acute gastroenteritis with some dehydration', certainty: 'working' } });
+            assert.strictEqual(r.status, 201, 'a provisional diagnosis can be written in words');
             r = await call('PUT', `${E}/triage`, { token: S.nurse, json: { avpu: 'A', very_hot: true, cold_hands: true, capillary_refill_over_3s: true } });
             assert.strictEqual(r.status, 200, JSON.stringify(r.data));
             assert.strictEqual(r.data.triage.category, 'priority', 'shock needs all three signs');
@@ -532,7 +562,7 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual(r.status, 200);
             assert.strictEqual(r.data.file.encounters.length, 1);
             const enc = r.data.file.encounters[0];
-            assert.strictEqual(enc.module_name, 'Medical Encounter (OPD)');
+            assert.strictEqual(enc.module_name, 'OPD Patient Record Card');
             assert.strictEqual(enc.diagnoses[0].icd10_code, 'T81.4');
             assert.strictEqual(enc.amendments.length, 1);
             assert.strictEqual(r.data.file.standing_history.allergies, null);
