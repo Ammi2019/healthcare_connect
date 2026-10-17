@@ -85,14 +85,14 @@ export type User = { id: string; role: 'patient' | 'practitioner' | 'verifier' |
 
 export type NearbyPractitioner = {
     practitioner_id: string; full_name: string; cadre_code: string; distance_km: string;
-    offers_home_visits: boolean; consultation_fee: string | null;
+    offers_home_visits: boolean; consultation_fee: string | null; has_photo?: boolean;
 };
 
 export type PublicPractitioner = {
     id: string; full_name: string; cadre: string; regulator: string; registration_number: string;
     specialties: string[]; languages: string[]; bio: string | null;
     offers_clinic_visits: boolean; offers_home_visits: boolean; offers_teleconsult: boolean;
-    consultation_fee: string | null; service_radius_km: string | null; verified_at: string; badges: string[];
+    consultation_fee: string | null; service_radius_km: string | null; verified_at: string; badges: string[]; has_photo?: boolean;
 };
 
 export type Slot = { starts_at: string; ends_at: string; local_time: string };
@@ -103,7 +103,7 @@ export type Booking = {
     starts_at: string; ends_at: string; reason: string | null; fee: string | null; created_at: string;
     checkin_at: string | null; checkout_at: string | null; cancel_reason: string | null;
     patient: { id: string; number: string; name: string };
-    practitioner: { id: string; name: string; cadre: string; phone?: string; practice_address?: string | null };
+    practitioner: { id: string; name: string; cadre: string; phone?: string; practice_address?: string | null; has_photo?: boolean };
     visit?: { latitude: number | null; longitude: number | null; landmarks: string | null };
 };
 
@@ -162,7 +162,7 @@ export type PractitionerProfile = {
     bio: string | null; languages: string[]; specialties: string[]; practice_address: string | null;
     latitude: number | null; longitude: number | null; service_radius_km: string | null;
     offers_clinic_visits: boolean; offers_home_visits: boolean; offers_teleconsult: boolean;
-    consultation_fee: string | null; verification_status: string;
+    consultation_fee: string | null; verification_status: string; has_photo?: boolean; photo_pending?: boolean;
 };
 export type WorkerBooking = Omit<Booking, 'patient' | 'visit'> & {
     patient: { id: string; number: string; name: string; sex: string; age: number | null; phone?: string };

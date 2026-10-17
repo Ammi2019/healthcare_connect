@@ -8,7 +8,7 @@ const { badRequest, notFound, conflict } = require('../lib/errors');
 const { audit, notify, transaction } = require('../lib/audit');
 const { decrypt } = require('../lib/crypto');
 const { requireAuth, requireRole } = require('../middleware/auth');
-const { absolute } = require('../middleware/upload');
+const { absolute, removeFile } = require('../middleware/upload');
 const { CREDENTIAL_LABELS } = require('./practitioner');
 const { scanCredential, councilCheck, recordCouncilCheck, checksFor } = require('../lib/credentialChecks');
 const { PORTALS } = require('../lib/councilRegistry');
@@ -45,8 +45,13 @@ router.get('/queue', async (req, res) => {
                 r.licence_current, r.pledge_signed, r.equipment_ready, pp.registration_number, pp.created_at
          FROM practitioner_readiness r JOIN practitioner_profiles pp ON pp.user_id = r.practitioner_id
          WHERE r.verification_status IN ('pending', 'more_info') ORDER BY pp.created_at`);
+    // New photos from already-approved health workers (a first photo is checked with the profile)
+    const { rows: photos } = await pool.query(
+        `SELECT user_id AS practitioner_id, full_name, cadre_code, photo_updated_at FROM practitioner_profiles
+         WHERE verification_status = 'approved' AND photo_pending_path IS NOT NULL ORDER BY photo_updated_at`);
     res.json({
-        counts: { credentials: credentials.length, equipment: equipment.length, profiles: profiles.length },
+        counts: { credentials: credentials.length, equipment: equipment.length, profiles: profiles.length, photos: photos.length },
+        photos,
         credentials: credentials.map(c => ({ ...c, label: CREDENTIAL_LABELS[c.type] })),
         equipment,
         profiles
@@ -73,8 +78,9 @@ router.get('/practitioners/:id', async (req, res) => {
          JOIN pledge_versions pv ON pv.id = ps.pledge_version_id WHERE ps.practitioner_id = $1 ORDER BY ps.signed_at DESC`, [req.params.id]);
     await audit(req, 'verification.view_practitioner', 'practitioner', req.params.id);
     const checks = await checksFor(creds.map(c => c.id));
+    const { photo_path, photo_pending_path, ...rest } = profile;
     res.json({
-        profile,
+        profile: { ...rest, has_photo: !!photo_path, photo_pending: !!photo_pending_path },
         readiness,
         council: PORTALS[profile.regulator] || null,
         credentials: creds.map(c => ({
@@ -202,11 +208,41 @@ router.post('/practitioners/:id/review', async (req, res) => {
     res.json({ message: `${p.full_name}'s profile ${WORDS[decision]}.`, approved: r.approved, bookable: r.bookable });
 });
 
-// GET /api/verification/files/credential/:id and /files/equipment/:id
+// POST /api/verification/practitioners/:id/photo  { decision: approved|rejected, note? }
+// For a new photo from an already-approved health worker. (A first photo is approved with the profile.)
+router.post('/practitioners/:id/photo', async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound();
+    const v = check(req.body);
+    const decision = v.oneOf('decision', ['approved', 'rejected'], { required: true, label: 'Decision' });
+    const note = v.string('note', { max: 500, required: decision === 'rejected', label: 'Reason for the health worker' });
+    v.done();
+    const { rows: [p] } = await pool.query('SELECT user_id, full_name, photo_path, photo_pending_path FROM practitioner_profiles WHERE user_id = $1', [req.params.id]);
+    if (!p) throw notFound('Practitioner not found.');
+    if (!p.photo_pending_path) throw conflict('There is no new photo waiting.');
+    await transaction(async db => {
+        if (decision === 'approved') {
+            await db.query('UPDATE practitioner_profiles SET photo_path = photo_pending_path, photo_pending_path = NULL WHERE user_id = $1', [p.user_id]);
+        } else {
+            await db.query('UPDATE practitioner_profiles SET photo_pending_path = NULL WHERE user_id = $1', [p.user_id]);
+        }
+        await notify(p.user_id, decision === 'approved' ? 'Your new profile photo was approved' : 'Your new profile photo was not accepted', note, '/practitioner/profile', db);
+        await audit(req, 'practitioner.photo_review', 'practitioner', p.user_id, { decision, note }, db);
+    });
+    // files no longer used are removed (the approved photo replaced, or the rejected one)
+    removeFile(decision === 'approved' ? p.photo_path : p.photo_pending_path);
+    res.json({ message: decision === 'approved' ? `${p.full_name}'s new photo approved.` : `${p.full_name}'s new photo rejected.` });
+});
+
+// GET /api/verification/files/credential/:id, /files/equipment/:id and /files/photo/:practitionerId
 router.get('/files/:kind/:id', async (req, res) => {
     let row;
     if (req.params.kind === 'credential' && isUuid(req.params.id)) {
         ({ rows: [row] } = await pool.query('SELECT file_path AS path FROM credentials WHERE id = $1', [req.params.id]));
+    } else if (req.params.kind === 'photo' && isUuid(req.params.id)) {
+        // ?which=current for the approved photo; otherwise the photo waiting for review (or the current one)
+        ({ rows: [row] } = await pool.query(
+            `SELECT CASE WHEN $2 = 'current' THEN photo_path ELSE COALESCE(photo_pending_path, photo_path) END AS path
+             FROM practitioner_profiles WHERE user_id = $1`, [req.params.id, req.query.which || '']));
     } else if (req.params.kind === 'equipment' && Number.isInteger(Number(req.params.id))) {
         ({ rows: [row] } = await pool.query('SELECT evidence_path AS path FROM practitioner_equipment WHERE id = $1', [Number(req.params.id)]));
     }

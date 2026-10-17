@@ -62,7 +62,7 @@ npx expo install expo@^58 --fix
 | Tab or screen | What it does | API used |
 | --- | --- | --- |
 | Welcome, Sign in, Create account | Welcome open to every cadre; patient accounts with sex (female or male) and date of birth picked from a calendar | `/auth/*` |
-| **Find care** | Practitioners near your location (or choose a town), filtered by distance, type and home visits | `/practitioners/nearby` |
+| **Find care** | Practitioners (with their photo) near your location (or choose a town), filtered by distance, type and home visits | `/practitioners/nearby` |
 | Practitioner | Profile and checks, free times for the next 14 days, book a clinic, home (pin your location) or tele visit | `/practitioners/:id`, `/slots`, `POST /bookings` |
 | **My bookings** | Upcoming and past visits | `/bookings` |
 | Booking | Status, practitioner's phone once confirmed, cancel with a reason | `/bookings/:id`, `/cancel` |
@@ -78,13 +78,13 @@ npx expo install expo@^58 --fix
 
 | Screen | What it does | API used |
 | --- | --- | --- |
-| Join as a health worker | Register with any cadre and council registration number | `POST /auth/register/practitioner` |
+| Join as a health worker | Register with any cadre, council registration number and **email (required)** | `POST /auth/register/practitioner` |
 | **Home** | Approved / bookable status, the to-do list before approval (each step opens the right screen), new requests, next visits | `/practitioner/profile`, `/bookings` |
 | My documents | Upload practising licence (with expiry), NRC and other documents, **as a PDF or a photo taken with the camera**; see what the automatic reading found (matches your profile or not) and the verifier's decision | `/practitioner/credentials` |
 | Confidentiality pledge | Read and sign the NMCZ or HPCZ pledge | `/practitioner/pledge` |
 | My equipment | Checklist for the cadre: photo, serial number or calibration date, status | `/practitioner/equipment` |
 | When I work | Weekly hours and visit length | `/practitioner/availability` |
-| My public profile | About me, languages, fee, visit types, travel distance, base location | `/practitioner/profile` |
+| My public profile | **Profile photo** (take one with the front camera or choose one; required before approval, each new photo is checked by a verifier), about me, languages, fee, visit types, travel distance, base location | `/practitioner/profile`, `/practitioner/photo` |
 | **Bookings** → booking | Confirm or decline; ask the patient for file access; check in and out (GPS for home visits); no-show; cancel; call; directions | `/bookings/:id/*` |
 | **Patient record card** (from the booking) | The OPD Patient Record Card, adult or paediatric by age: observations, patient details, medical history (with the immunisation ticks for children), on examination, provisional diagnosis, investigations, management, the diagnosis box; WHO ETAT for children; save as draft, then sign | `/encounters/*` |
 | Patient file | Read the patient's file once they approve (recorded in their access log) | `/patients/:id/file` |
@@ -130,6 +130,7 @@ app/
     │   ├── access-log.tsx, shares.tsx, notifications.tsx
     │   └── shared/[token].tsx   public page for share-link recipients
     ├── components/       VisitRecord (used by My file and the shared page), LocationPicker (province → district → town),
+    │                     PractitionerPhoto (photo or initials),
     │                     ScanResult (what the automatic reading of a document found)
     ├── lib/
     │   ├── api.ts        calls the API, sends the sign-in token, turns errors into messages per field

@@ -29,7 +29,7 @@ const BOOKING_SQL = `
     SELECT b.*,
            pa.full_name AS patient_name, pa.patient_number, pa.sex AS patient_sex, pa.date_of_birth AS patient_dob,
            COALESCE(pa.phone, pu.phone) AS patient_phone, pa.user_id AS patient_user_id,
-           pp.full_name AS practitioner_name, c.name AS cadre_name, pp.practice_address,
+           pp.full_name AS practitioner_name, c.name AS cadre_name, pp.practice_address, pp.photo_path IS NOT NULL AS practitioner_has_photo,
            prac.phone AS practitioner_phone,
            CASE WHEN b.visit_latitude IS NOT NULL AND pp.latitude IS NOT NULL THEN
                 round((earth_distance(ll_to_earth(pp.latitude, pp.longitude), ll_to_earth(b.visit_latitude, b.visit_longitude)) / 1000)::numeric, 1)
@@ -65,7 +65,7 @@ function shape(b, side) {
     };
     if (side === 'patient') {
         out.patient = { id: b.patient_id, number: b.patient_number, name: b.patient_name };
-        out.practitioner = { id: b.practitioner_id, name: b.practitioner_name, cadre: b.cadre_name };
+        out.practitioner = { id: b.practitioner_id, name: b.practitioner_name, cadre: b.cadre_name, has_photo: b.practitioner_has_photo };
         if (live) {
             out.practitioner.phone = b.practitioner_phone;
             if (b.type === 'clinic') out.practitioner.practice_address = b.practice_address;

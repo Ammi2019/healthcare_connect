@@ -1,5 +1,6 @@
 // Find care: verified practitioners near the patient.
 // Uses the phone's location if allowed; otherwise the patient picks their town.
+import { PractitionerPhoto } from '@/components/PractitionerPhoto';
 import { useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import * as Location from 'expo-location';
@@ -104,8 +105,13 @@ export default function Find() {
                     ) : results.map(p => (
                         <Card key={p.practitioner_id} onPress={() => router.push(`/practitioner/${p.practitioner_id}`)}
                             accessibilityLabel={`${p.full_name}, ${cadreName(p.cadre_code)}, ${p.distance_km} kilometres away`}>
-                            <Body style={{ fontWeight: '600' }}>{p.full_name}</Body>
-                            <Small>{cadreName(p.cadre_code)} · about {p.distance_km} km away · {money(p.consultation_fee)}</Small>
+                            <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
+                                <PractitionerPhoto id={p.practitioner_id} name={p.full_name} hasPhoto={p.has_photo} />
+                                <View style={{ flex: 1 }}>
+                                    <Body style={{ fontWeight: '600' }}>{p.full_name}</Body>
+                                    <Small>{cadreName(p.cadre_code)} · about {p.distance_km} km away · {money(p.consultation_fee)}</Small>
+                                </View>
+                            </View>
                             <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm, flexWrap: 'wrap' }}>
                                 <Badge tone="success" text="Verified" />
                                 {p.offers_home_visits ? <Badge tone="info" text="Home visits" /> : null}

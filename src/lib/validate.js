@@ -47,8 +47,8 @@ function check(src = {}) {
             if (pattern && !pattern.test(s)) fail(k, `${label} is not in the right format.`);
             return s;
         },
-        email(k, { required = false } = {}) {
-            const s = v.string(k, { required, max: 254 });
+        email(k, { required = false, label = 'Email' } = {}) {
+            const s = v.string(k, { required, max: 254, label });
             if (s && !EMAIL.test(s)) fail(k, 'Enter a valid email address.');
             return s ? s.toLowerCase() : null;
         },

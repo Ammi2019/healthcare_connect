@@ -14,6 +14,7 @@ import { formatDate, formatDateTime } from '@/lib/format';
 import { loadProtected, openProtected } from '@/lib/protectedFile';
 import { formError, useApi } from '@/lib/useApi';
 import { ScanResult } from '@/components/ScanResult';
+import { PractitionerPhoto } from '@/components/PractitionerPhoto';
 import { Badge, Body, Button, Card, Choice, Field, Heading, Loading, Notice, Row, Screen, Small, Title } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { space, useColors } from '@/ui/theme';
@@ -31,7 +32,7 @@ type Doc = {
 type Equipment = { id: number; item: string; level: string | null; status: string; serial_number: string | null; calibration_date: string | null; expires_on: string | null; has_evidence: boolean; review_note: string | null };
 type Detail = {
     profile: { user_id: string; full_name: string; cadre_name: string; regulator: string; registration_number: string; phone: string | null; email: string | null;
-               practice_address: string | null; verification_status: string; joined_at: string };
+               practice_address: string | null; verification_status: string; joined_at: string; has_photo: boolean; photo_pending: boolean };
     readiness: { licence_current: boolean; pledge_signed: boolean; equipment_ready: boolean; approved: boolean; bookable: boolean; verification_status: string };
     council: { name: string; portal: string; website: string } | null;
     credentials: Doc[];
@@ -65,12 +66,13 @@ export default function ReviewPractitioner() {
         <Screen onRefresh={reload}>
             {msg ? <Notice tone={msg.tone} text={msg.text} /> : null}
             <Title>{p.full_name}</Title>
+            <PhotoReview p={p} onDone={done} />
             <Card>
                 <Row label="Cadre" value={p.cadre_name} />
                 <Row label="Council" value={data.council?.name || p.regulator} />
                 <Row label="Registration number" value={p.registration_number} />
                 <Row label="Phone" value={p.phone || '—'} />
-                {p.email ? <Row label="Email" value={p.email} /> : null}
+                <Row label="Email" value={p.email || 'Not added (needed before approval)'} />
                 {p.practice_address ? <Row label="Practice address" value={p.practice_address} /> : null}
                 <Row label="Joined" value={formatDateTime(p.joined_at)} />
             </Card>
@@ -312,6 +314,66 @@ function EquipmentReview({ e, onDone }: { e: Equipment; onDone: (text: string, t
                     <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
                         <Button title="Approve" onPress={() => decide('approved')} busy={busy} style={{ flex: 1 }} />
                         <Button title="Ask for more" kind="secondary" onPress={() => setReturning(true)} style={{ flex: 1 }} />
+                    </View>
+                )
+            ) : null}
+        </Card>
+    );
+}
+
+// ---------- Photo ----------
+// The photo is compared with the NRC. A first photo is approved with the profile; a new photo from
+// an approved health worker is approved or rejected here.
+function PhotoReview({ p, onDone }: { p: Detail['profile']; onDone: (text: string, tone?: 'success' | 'danger') => Promise<void> }) {
+    const [current, setCurrent] = useState<string | null>(null);
+    const [pending, setPending] = useState<string | null>(null);
+    const [note, setNote] = useState('');
+    const [rejecting, setRejecting] = useState(false);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => {
+        const stamp = Date.now();
+        if (p.has_photo) loadProtected(`/verification/files/photo/${p.user_id}?which=current&t=${stamp}`, `photo-${p.user_id}-c.jpg`).then(setCurrent).catch(() => setCurrent(null));
+        else setCurrent(null);
+        if (p.photo_pending) loadProtected(`/verification/files/photo/${p.user_id}?which=pending&t=${stamp}`, `photo-${p.user_id}-p.jpg`).then(setPending).catch(() => setPending(null));
+        else setPending(null);
+    }, [p.user_id, p.has_photo, p.photo_pending]);
+    const approvedProfile = p.verification_status === 'approved';
+    async function decide(decision: 'approved' | 'rejected') {
+        setBusy(true);
+        try {
+            const r = await api<{ message: string }>(`/verification/practitioners/${p.user_id}/photo`, { method: 'POST', body: { decision, note: note.trim() || undefined } });
+            setRejecting(false); setNote('');
+            await onDone(r.message);
+        } catch (e) { await onDone(formError(e).message, 'danger'); } finally { setBusy(false); }
+    }
+    return (
+        <Card>
+            <View style={{ flexDirection: 'row', gap: space.lg, alignItems: 'center', flexWrap: 'wrap' }}>
+                {p.has_photo ? (
+                    <View style={{ alignItems: 'center', gap: 4 }}>
+                        <PractitionerPhoto name={p.full_name} uri={current} size={96} />
+                        <Small>Approved photo</Small>
+                    </View>
+                ) : null}
+                {p.photo_pending ? (
+                    <View style={{ alignItems: 'center', gap: 4 }}>
+                        <PractitionerPhoto name={p.full_name} uri={pending} size={96} />
+                        <Badge tone="warning" text={approvedProfile ? 'New photo to check' : 'Checked with the profile'} />
+                    </View>
+                ) : null}
+                {!p.has_photo && !p.photo_pending ? <Badge tone="danger" text="No photo yet (needed before approval)" /> : null}
+            </View>
+            {p.photo_pending ? <Small>Compare the face with the NRC photo.</Small> : null}
+            {p.photo_pending && approvedProfile ? (
+                rejecting ? (
+                    <>
+                        <Field label="Reason (the health worker sees this)" value={note} onChangeText={setNote} placeholder="Face not clearly visible" />
+                        <Button title="Reject the new photo" kind="danger" onPress={() => decide('rejected')} busy={busy} disabled={note.trim().length < 3} />
+                    </>
+                ) : (
+                    <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
+                        <Button title="Approve photo" onPress={() => decide('approved')} busy={busy} style={{ flex: 1 }} />
+                        <Button title="Reject" kind="secondary" onPress={() => setRejecting(true)} style={{ flex: 1 }} />
                     </View>
                 )
             ) : null}

@@ -5,6 +5,7 @@ const pool = require('../../db/pool');
 const { check, isUuid } = require('../lib/validate');
 const { notFound, badRequest } = require('../lib/errors');
 const { rateLimit } = require('../middleware/security');
+const { absolute } = require('../middleware/upload');
 
 const router = express.Router();
 router.use(rateLimit({ windowMs: 60 * 1000, max: 60 }));
@@ -18,7 +19,9 @@ router.get('/nearby', async (req, res) => {
     const cadre = v.string('cadre', { max: 40 });
     const home = v.bool('home_visit');
     v.done();
-    const { rows } = await pool.query('SELECT * FROM nearby_practitioners($1, $2, $3, $4, $5)', [lat, lng, radius, cadre, home]);
+    const { rows } = await pool.query(
+        `SELECT n.*, pp.photo_path IS NOT NULL AS has_photo FROM nearby_practitioners($1, $2, $3, $4, $5) n
+         JOIN practitioner_profiles pp ON pp.user_id = n.practitioner_id ORDER BY n.distance_km`, [lat, lng, radius, cadre, home]);
     res.json({ count: rows.length, practitioners: rows });
 });
 
@@ -41,6 +44,17 @@ router.get('/:id/slots', async (req, res) => {
     res.json({ date, time_zone: 'Africa/Lusaka', slots: rows });
 });
 
+// GET /api/practitioners/:id/photo — the approved profile photo of an approved health worker.
+// Public, like the profile itself: patients see who will come.
+router.get('/:id/photo', async (req, res) => {
+    if (!isUuid(req.params.id)) throw notFound();
+    const { rows: [p] } = await pool.query(
+        `SELECT photo_path FROM practitioner_profiles WHERE user_id = $1 AND verification_status = 'approved' AND photo_path IS NOT NULL`, [req.params.id]);
+    if (!p) throw notFound('No photo.');
+    res.set('Cache-Control', 'public, max-age=300');
+    res.sendFile(absolute(p.photo_path));
+});
+
 // GET /api/practitioners/:id — public profile (bookable practitioners only)
 router.get('/:id', async (req, res) => {
     if (!isUuid(req.params.id)) throw notFound();
@@ -49,7 +63,7 @@ router.get('/:id', async (req, res) => {
                 pp.specialties, pp.languages, pp.bio, pp.offers_clinic_visits, pp.offers_home_visits, pp.offers_teleconsult,
                 pp.consultation_fee, pp.service_radius_km,
                 round(pp.latitude::numeric, 2) AS approx_latitude, round(pp.longitude::numeric, 2) AS approx_longitude,
-                pp.verified_at
+                pp.verified_at, pp.photo_path IS NOT NULL AS has_photo
          FROM practitioner_profiles pp JOIN cadres c ON c.code = pp.cadre_code
          WHERE pp.user_id = $1 AND practitioner_is_bookable(pp.user_id)`, [req.params.id]);
     if (!p) throw notFound('This practitioner is not available for booking.');

@@ -77,9 +77,12 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
 
         await step('nurse registers (local phone format) and duplicates are refused', async () => {
             let r = await call('POST', '/auth/register/practitioner', { json: { full_name: 'Mary Banda', phone: '0971000001', password: 'Nurse-pass-123', cadre_code: 'nurse', registration_number: 'NMCZ/RN/12345' } });
+            assert.strictEqual(r.status, 400, 'health workers must give an email');
+            assert.ok(r.data.details.email);
+            r = await call('POST', '/auth/register/practitioner', { json: { full_name: 'Mary Banda', phone: '0971000001', email: 'mary@test.zm', password: 'Nurse-pass-123', cadre_code: 'nurse', registration_number: 'NMCZ/RN/12345' } });
             assert.strictEqual(r.status, 201, JSON.stringify(r.data)); S.nurse = r.data.token; S.nurseId = r.data.user.id;
             assert.strictEqual(r.data.user.phone, '+260971000001');
-            r = await call('POST', '/auth/register/practitioner', { json: { full_name: 'Copy', phone: '+260971000001', password: 'Nurse-pass-123', cadre_code: 'nurse', registration_number: 'X' } });
+            r = await call('POST', '/auth/register/practitioner', { json: { full_name: 'Copy', phone: '+260971000001', email: 'copy@test.zm', password: 'Nurse-pass-123', cadre_code: 'nurse', registration_number: 'X' } });
             assert.strictEqual(r.status, 409);
             r = await call('POST', '/auth/register/practitioner', { json: { full_name: 'Bad Cadre', email: 'x@test.zm', password: 'Nurse-pass-123', cadre_code: 'wizard', registration_number: 'X' } });
             assert.strictEqual(r.status, 400);
@@ -89,7 +92,8 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             const r = await call('GET', '/practitioner/readiness', { token: S.nurse });
             assert.strictEqual(r.data.approved, false);
             const steps = r.data.next_steps.map(s => s.step);
-            for (const s of ['upload_practising_licence', 'upload_national_id', 'sign_pledge', 'add_equipment']) assert.ok(steps.includes(s), s);
+            for (const s of ['upload_practising_licence', 'upload_national_id', 'sign_pledge', 'add_equipment', 'add_photo']) assert.ok(steps.includes(s), s);
+            assert.ok(!steps.includes('add_email'), 'email given at registration');
         });
 
         await step('profile update with location in Chipata', async () => {
@@ -233,11 +237,45 @@ const step = (label, fn) => fn().then(() => { passed++; console.log('  PASS ' + 
             assert.strictEqual(lic.approval_basis, 'council');
         });
 
+        await step('profile cannot be approved without a photo; photos only, then waits for the verifier', async () => {
+            let r = await call('POST', `/verification/practitioners/${S.nurseId}/review`, { token: S.verifier, json: { decision: 'approved' } });
+            assert.strictEqual(r.status, 409); assert.match(r.data.error, /photo/);
+            r = await call('PUT', '/practitioner/photo', { token: S.nurse, form: { file: file(PDF, 'application/pdf', 'me.pdf') } });
+            assert.strictEqual(r.status, 400, 'a PDF is not a photo');
+            r = await call('PUT', '/practitioner/photo', { token: S.nurse, form: { file: file(PNG, 'image/png', 'me.png') } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            r = await call('GET', '/practitioner/profile', { token: S.nurse });
+            assert.strictEqual(r.data.profile.photo_pending, true); assert.strictEqual(r.data.profile.has_photo, false);
+            assert.ok(!('photo_path' in r.data.profile), 'file paths are not exposed');
+            assert.strictEqual((await call('GET', `/practitioners/${S.nurseId}/photo`)).status, 404, 'not public before approval');
+            assert.strictEqual((await call('GET', `/verification/files/photo/${S.nurseId}`, { token: S.verifier })).status, 200);
+        });
+
         await step('profile approved: approved but not bookable until equipment is checked', async () => {
             let r = await call('POST', `/verification/practitioners/${S.nurseId}/review`, { token: S.verifier, json: { decision: 'approved' } });
             assert.strictEqual(r.status, 200, JSON.stringify(r.data));
             assert.strictEqual(r.data.approved, true);
             assert.strictEqual(r.data.bookable, false);
+            assert.strictEqual((await call('GET', `/practitioners/${S.nurseId}/photo`)).status, 200, 'approving the profile approved the photo');
+        });
+
+        await step('a new photo after approval waits for a verifier; email cannot be removed', async () => {
+            let r = await call('PUT', '/practitioner/photo', { token: S.nurse, form: { file: file(PNG, 'image/png', 'new.png') } });
+            assert.strictEqual(r.status, 200); assert.match(r.data.message, /previous photo/);
+            r = await call('GET', '/verification/queue', { token: S.verifier });
+            assert.ok(r.data.photos.some(p => p.practitioner_id === S.nurseId));
+            r = await call('GET', '/practitioner/readiness', { token: S.nurse });
+            assert.ok(r.data.next_steps.some(s => s.step === 'photo_review' && s.waiting));
+            r = await call('POST', `/verification/practitioners/${S.nurseId}/photo`, { token: S.verifier, json: { decision: 'rejected' } });
+            assert.strictEqual(r.status, 400, 'a rejection needs a reason');
+            r = await call('POST', `/verification/practitioners/${S.nurseId}/photo`, { token: S.verifier, json: { decision: 'approved' } });
+            assert.strictEqual(r.status, 200, JSON.stringify(r.data));
+            assert.strictEqual((await call('POST', `/verification/practitioners/${S.nurseId}/photo`, { token: S.verifier, json: { decision: 'approved' } })).status, 409, 'nothing waiting');
+            r = await call('PUT', '/auth/email', { token: S.nurse, json: {} });
+            assert.strictEqual(r.status, 400, 'a health worker cannot remove their email');
+            await assert.rejects(pool.query(`UPDATE users SET email = NULL WHERE id = $1`, [S.nurseId]), /email/);
+            r = await call('PUT', '/auth/email', { token: S.nurse, json: { email: 'Mary.Banda@Test.zm' } });
+            assert.strictEqual(r.status, 200); assert.strictEqual(r.data.user.email, 'mary.banda@test.zm');
         });
 
         await step('equipment approved (valid 12 months): nurse becomes bookable', async () => {

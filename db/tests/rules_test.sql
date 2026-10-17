@@ -26,11 +26,11 @@ $$ LANGUAGE plpgsql;
 
 -- People
 WITH u AS (
-    INSERT INTO users (phone, password_hash, role, status) VALUES
-        ('+260971000001', 'x', 'practitioner', 'active'),
-        ('+260971000002', 'x', 'patient', 'active'),
-        ('+260971000003', 'x', 'verifier', 'active'),
-        ('+260971000004', 'x', 'practitioner', 'active')
+    INSERT INTO users (phone, email, password_hash, role, status) VALUES
+        ('+260971000001', 'nurse@rules.test', 'x', 'practitioner', 'active'),
+        ('+260971000002', NULL, 'x', 'patient', 'active'),
+        ('+260971000003', NULL, 'x', 'verifier', 'active'),
+        ('+260971000004', 'co@rules.test', 'x', 'practitioner', 'active')
     RETURNING id, phone)
 INSERT INTO t_ids SELECT CASE phone WHEN '+260971000001' THEN 'nurse' WHEN '+260971000002' THEN 'patient_user'
                                     WHEN '+260971000003' THEN 'verifier' ELSE 'co' END, id FROM u;
@@ -55,6 +55,11 @@ SELECT pg_temp.expect_error($$INSERT INTO bookings (patient_id, practitioner_id,
     'cannot book an unverified practitioner');
 
 -- Verify the nurse: profile, licence, pledge, equipment
+SELECT pg_temp.expect_error($$UPDATE practitioner_profiles SET verification_status = 'approved' WHERE user_id = (SELECT v FROM t_ids WHERE k='nurse')$$,
+    'a profile cannot be approved without a photo');
+UPDATE practitioner_profiles SET photo_pending_path = 'photos/test.jpg' WHERE user_id IN (SELECT v FROM t_ids WHERE k IN ('nurse', 'co'));
+SELECT pg_temp.expect_error($$INSERT INTO users (phone, password_hash, role) VALUES ('+260971999999', 'x', 'practitioner')$$,
+    'a health worker account needs an email');
 UPDATE practitioner_profiles SET verification_status = 'approved', verified_at = now()
  WHERE user_id IN (SELECT v FROM t_ids WHERE k IN ('nurse', 'co'));
 INSERT INTO credentials (practitioner_id, type, expires_on, file_path, status)

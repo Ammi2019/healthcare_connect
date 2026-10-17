@@ -41,15 +41,15 @@ export default function SignUpWorker() {
             {error?.fields.cadre_code ? <Small muted={false}>{error.fields.cadre_code}</Small> : null}
             <Field label={chosen ? `${chosen.regulator} registration number` : 'Council registration number'} value={form.registration_number}
                 onChangeText={set('registration_number')} autoCapitalize="characters" placeholder="NMCZ/RN/12345" error={error?.fields.registration_number} />
+            <Field label="Email" value={form.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none"
+                autoComplete="email" hint="Required for health workers. You can sign in with it." error={error?.fields.email} />
             <Field label="Phone number" value={form.phone} onChangeText={set('phone')} keyboardType="phone-pad" autoComplete="tel"
-                placeholder="0971234567" hint="A phone number or an email is needed to sign in." error={error?.fields.phone} />
-            <Field label="Email (optional)" value={form.email} onChangeText={set('email')} keyboardType="email-address" autoCapitalize="none"
-                autoComplete="email" error={error?.fields.email} />
+                placeholder="0971234567" hint="Patients can call you on it once a visit is confirmed." error={error?.fields.phone} />
             <Field label="Password" value={form.password} onChangeText={set('password')} secureTextEntry autoComplete="new-password"
                 hint="At least 10 characters, with letters and numbers." error={error?.fields.password} />
             <Gap />
             <Button title="Register as a health worker" onPress={submit} busy={busy}
-                disabled={!form.full_name || !cadre || !form.registration_number || !form.password} />
+                disabled={!form.full_name || !cadre || !form.registration_number || !form.email.trim() || !form.password} />
             <Gap />
             <Button title="I already have an account" kind="ghost" onPress={() => router.replace('/sign-in')} />
         </Screen>

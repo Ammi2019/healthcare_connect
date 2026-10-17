@@ -37,6 +37,11 @@ async function myProfile(userId) {
 async function readiness(userId) {
     const { rows: [r] } = await pool.query('SELECT * FROM practitioner_readiness WHERE practitioner_id = $1', [userId]);
     const steps = [];
+    const { rows: [me] } = await pool.query(
+        `SELECT u.email, pp.photo_path, pp.photo_pending_path FROM users u JOIN practitioner_profiles pp ON pp.user_id = u.id WHERE u.id = $1`, [userId]);
+    if (!me.email) steps.push({ step: 'add_email', text: 'Add your email address. Health workers must have one.' });
+    if (!me.photo_path && !me.photo_pending_path) steps.push({ step: 'add_photo', text: 'Add a profile photo: a clear photo of your face. Patients see it when they book.' });
+    else if (me.photo_pending_path && r.verification_status === 'approved') steps.push({ step: 'photo_review', text: 'Your new profile photo is waiting for a verifier. Patients see your previous photo until then.', waiting: true });
     const { rows: creds } = await pool.query(
         `SELECT type, status FROM credentials WHERE practitioner_id = $1 ORDER BY created_at DESC`, [userId]);
     const latest = t => creds.find(c => c.type === t);
@@ -73,7 +78,8 @@ async function readiness(userId) {
 // ---------- Profile ----------
 // GET /api/practitioner/profile  -> { profile, readiness }
 router.get('/profile', async (req, res) => {
-    res.json({ profile: await myProfile(req.user.id), readiness: await readiness(req.user.id) });
+    const { photo_path, photo_pending_path, ...profile } = await myProfile(req.user.id);
+    res.json({ profile: { ...profile, has_photo: !!photo_path, photo_pending: !!photo_pending_path }, readiness: await readiness(req.user.id) });
 });
 
 // PUT /api/practitioner/profile  { bio, specialties, languages, practice_address, latitude, longitude,
@@ -181,6 +187,39 @@ router.get('/credentials/:id/file', async (req, res) => {
     const { rows } = await pool.query('SELECT file_path FROM credentials WHERE id = $1 AND practitioner_id = $2', [req.params.id, req.user.id]);
     if (!rows.length) throw notFound();
     res.sendFile(absolute(rows[0].file_path));
+});
+
+// ---------- Profile photo ----------
+// PUT /api/practitioner/photo  (multipart: file = a JPEG or PNG photo of your face)
+// The new photo waits for a verifier (approving the profile approves it too). Until then patients
+// keep seeing the previous approved photo, if any.
+router.put('/photo', uploader('photos', { images: true }), async (req, res) => {
+    try {
+        await myProfile(req.user.id);
+        const { rows: [old] } = await pool.query(
+            `UPDATE practitioner_profiles p SET photo_pending_path = $2, photo_updated_at = now()
+             FROM practitioner_profiles o WHERE p.user_id = $1 AND o.user_id = p.user_id
+             RETURNING o.photo_pending_path AS replaced, p.verification_status`, [req.user.id, req.file.relativePath]);
+        if (old.replaced) removeFile(old.replaced);   // an earlier photo that was never approved
+        await audit(req, 'practitioner.photo_upload', 'practitioner', req.user.id);
+        res.json({
+            message: old.verification_status === 'approved'
+                ? 'Photo uploaded. A verifier will check it; patients see your previous photo until then.'
+                : 'Photo uploaded. It is checked together with your profile.'
+        });
+    } catch (err) {
+        removeFile(req.file.relativePath);
+        throw err;
+    }
+});
+
+// GET /api/practitioner/photo?which=current|pending  -> my own photo
+router.get('/photo', async (req, res) => {
+    const { rows: [p] } = await pool.query('SELECT photo_path, photo_pending_path FROM practitioner_profiles WHERE user_id = $1', [req.user.id]);
+    const path = p && (req.query.which === 'current' ? p.photo_path : p.photo_pending_path || p.photo_path);
+    if (!path) throw notFound('No photo yet.');
+    res.set('Cache-Control', 'private, no-cache');
+    res.sendFile(absolute(path));
 });
 
 // ---------- Confidentiality pledge ----------

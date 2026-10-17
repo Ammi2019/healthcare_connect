@@ -96,20 +96,21 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | Area | Method and path | Who |
 | --- | --- | --- |
 | Health | `GET /api/health` | anyone |
-| Sign up | `POST /api/auth/register/patient` (needs `sex`: female or male, and `date_of_birth`), `POST /api/auth/register/practitioner` | anyone |
+| Sign up | `POST /api/auth/register/patient` (needs `sex`: female or male, and `date_of_birth`), `POST /api/auth/register/practitioner` (**email required**) | anyone |
 | Sign in | `POST /api/auth/login` `{ identifier: phone or email, password }` | anyone |
 | My account | `GET /api/auth/me`, `POST /api/auth/password`, `GET /api/auth/notifications` | signed in |
 | Reference | `GET /api/reference/cadres`, `/cadres/:code/equipment`, `/pledges/:regulator` | anyone |
-| Profile | `GET` / `PUT /api/practitioner/profile`, `GET /api/practitioner/readiness` | practitioner |
+| Profile | `GET` / `PUT /api/practitioner/profile`, `GET /api/practitioner/readiness`, `PUT /api/practitioner/photo` (JPEG or PNG; waits for a verifier), `GET /api/practitioner/photo` | practitioner |
+| Email | `PUT /api/auth/email` `{email}` (health workers cannot remove theirs) | signed in |
 | Documents | `GET` / `POST /api/practitioner/credentials` (file upload), `GET /credentials/:id/file` | practitioner |
 | Pledge | `GET /api/practitioner/pledge`, `POST /api/practitioner/pledge/sign` | practitioner |
 | Equipment | `GET /api/practitioner/equipment`, `PUT /api/practitioner/equipment/:itemId` (photo upload) | practitioner |
 | Availability | `GET` / `PUT /api/practitioner/availability` | practitioner |
 | Review queue | `GET /api/verification/queue`, `GET /api/verification/practitioners/:id` | verifier, admin |
-| Decisions | `POST /api/verification/credentials/:id/review` (`basis` = `council` or `document` to approve a licence), `/equipment/:id/review`, `/practitioners/:id/review` | verifier, admin |
+| Decisions | `POST /api/verification/credentials/:id/review` (`basis` = `council` or `document` to approve a licence), `/equipment/:id/review`, `/practitioners/:id/review`, `/practitioners/:id/photo` (a new photo after approval) | verifier, admin |
 | Document checks | `POST /api/verification/credentials/:id/scan` (read it again), `POST /api/verification/credentials/:id/council-check` (`{}` = ask the council register; `{method, outcome, reference}` = record what the council confirmed) | verifier, admin |
 | Documents | `GET /api/verification/files/credential/:id`, `/files/equipment/:id` (audited) | verifier, admin |
-| Search | `GET /api/practitioners/nearby?lat=&lng=&radius_km=&cadre=&home_visit=`, `GET /api/practitioners/:id` | anyone |
+| Search | `GET /api/practitioners/nearby?lat=&lng=&radius_km=&cadre=&home_visit=`, `GET /api/practitioners/:id`, `GET /api/practitioners/:id/photo` (approved photo) | anyone |
 | Free times | `GET /api/practitioners/:id/slots?date=YYYY-MM-DD` (Zambian local time) | anyone |
 | Bookings | `POST /api/bookings`, `GET /api/bookings?status=&when=upcoming\|past`, `GET /api/bookings/:id` | patient (or guardian), practitioner |
 | Visit steps | `POST /api/bookings/:id/confirm`, `/check-in`, `/check-out`, `/no-show` | practitioner |
@@ -203,6 +204,7 @@ Children are also triaged with **WHO ETAT**; the database works out the category
 These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/tests/rules_test.sql` proves each one.
 
 - A practitioner is **approved** only with an active account, a verified profile, an approved practising licence that is in date, and a signed confidentiality pledge for their council (current version).
+- A health worker must have an **email address** (required at registration, cannot be removed) and a **profile photo** before their profile can be approved. Every new photo waits for a verifier before patients see it (`011_practitioner_photo_and_email.sql`).
 - A practitioner is **bookable** only when approved and every essential equipment item for their cadre is approved and in date.
 - Only an approved practitioner **with the patient's consent** can open or add to a patient's file. Access ends when consent is withdrawn or the licence lapses.
 - A **signed encounter** (and its vitals, diagnoses and attachments) can never be edited or deleted. Corrections go in `encounter_amendments`, which are also permanent.

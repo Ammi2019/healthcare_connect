@@ -13,10 +13,11 @@ const TYPES = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.
  * Middleware that accepts ONE file in the form field "file" and saves it under UPLOAD_DIR/<folder>.
  * On success req.file.relativePath holds the path to store in the database.
  * Checks: PDF/JPEG/PNG only, 10 MB max, and the file's first bytes must match its type.
- * @param {string} folder   'credentials' or 'equipment'
- * @param {{required?: boolean}} [opts]  required:false lets the request continue without a file
+ * @param {string} folder   'credentials', 'equipment' or 'photos'
+ * @param {{required?: boolean, images?: boolean}} [opts]  required:false lets the request continue without a file;
+ *                                                         images:true accepts photos only (JPEG or PNG)
  */
-function uploader(folder, { required = true } = {}) {
+function uploader(folder, { required = true, images = false } = {}) {
     const dir = path.join(config.uploadDir, folder);
     fs.mkdirSync(dir, { recursive: true });
     const handler = multer({
@@ -25,7 +26,10 @@ function uploader(folder, { required = true } = {}) {
             filename: (req, file, cb) => cb(null, crypto.randomUUID() + TYPES[file.mimetype])
         }),
         limits: { fileSize: config.maxUploadBytes, files: 1, fields: 20 },
-        fileFilter: (req, file, cb) => (TYPES[file.mimetype] ? cb(null, true) : cb(badRequest('Upload a PDF, JPEG or PNG file.')))
+        fileFilter: (req, file, cb) => {
+            if (images && file.mimetype === 'application/pdf') return cb(badRequest('Upload a photo (JPEG or PNG).'));
+            return TYPES[file.mimetype] ? cb(null, true) : cb(badRequest(images ? 'Upload a photo (JPEG or PNG).' : 'Upload a PDF, JPEG or PNG file.'));
+        }
     }).single('file');
 
     return (req, res, next) => handler(req, res, err => {

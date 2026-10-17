@@ -1,4 +1,5 @@
 // A practitioner's public profile, their free times, and booking.
+import { PractitionerPhoto } from '@/components/PractitionerPhoto';
 import { useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Location from 'expo-location';
@@ -71,6 +72,9 @@ export default function PractitionerScreen() {
 
     return (
         <Screen>
+            <View style={{ alignItems: 'center', marginBottom: space.sm }}>
+                <PractitionerPhoto id={p.id} name={p.full_name} hasPhoto={p.has_photo} size={112} />
+            </View>
             <Title>{p.full_name}</Title>
             <Small>{p.cadre} · registered with {p.regulator} ({p.registration_number})</Small>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginVertical: space.md }}>

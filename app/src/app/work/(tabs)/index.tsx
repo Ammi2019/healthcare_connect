@@ -13,6 +13,8 @@ function stepTarget(step: string): string | null {
     if (step.includes('practising_licence') || step.includes('national_id')) return '/work/documents';
     if (step === 'sign_pledge') return '/work/pledge';
     if (step === 'add_equipment') return '/work/equipment';
+    if (step === 'add_photo' || step === 'photo_review') return '/work/profile';
+    if (step === 'add_email') return '/work/account';
     return null;
 }
 

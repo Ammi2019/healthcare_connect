@@ -5,6 +5,7 @@ import { api, type Booking } from '@/lib/api';
 import { BOOKING_STATUS, formatDateTime, formatTime, money, statusTone, VISIT_TYPE } from '@/lib/format';
 import { formError, useApi } from '@/lib/useApi';
 import { Badge, Body, Button, Card, Field, Heading, Loading, Notice, Row, Screen, Small, Title } from '@/ui/components';
+import { PractitionerPhoto } from '@/components/PractitionerPhoto';
 import { space } from '@/ui/theme';
 
 const NEXT: Record<Booking['status'], string> = {
@@ -45,7 +46,13 @@ export default function BookingScreen() {
             <Notice tone={b.status === 'cancelled' || b.status === 'no_show' ? 'neutral' : 'info'} text={NEXT[b.status]} />
             <Card>
                 <Row label="Visit" value={VISIT_TYPE[b.type]} />
-                <Row label="With" value={`${b.practitioner.name} (${b.practitioner.cadre})`} />
+                <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'center', marginBottom: space.sm }}>
+                    <PractitionerPhoto id={b.practitioner.id} name={b.practitioner.name} hasPhoto={b.practitioner.has_photo} size={64} />
+                    <View style={{ flex: 1 }}>
+                        <Body style={{ fontWeight: '600' }}>{b.practitioner.name}</Body>
+                        <Small>{b.practitioner.cadre}{b.type === 'home' ? ' · this is who will come to your home' : ''}</Small>
+                    </View>
+                </View>
                 <Row label="For" value={`${b.patient.name} (${b.patient.number})`} />
                 <Row label="Fee" value={money(b.fee)} />
                 {b.reason ? <Row label="Reason" value={b.reason} /> : null}

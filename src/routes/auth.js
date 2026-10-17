@@ -71,7 +71,8 @@ router.post('/register/patient', signupLimit, async (req, res) => {
 router.post('/register/practitioner', signupLimit, async (req, res) => {
     const v = check(req.body);
     const full_name = v.string('full_name', { required: true, max: 150, min: 2, label: 'Full name (as on your council registration)' });
-    const { phone, email } = contactFields(v);
+    const phone = v.phone('phone');
+    const email = v.email('email', { required: true, label: 'Email' });   // health workers must have an email
     const password = v.password('password');
     const cadre_code = v.string('cadre_code', { required: true, max: 40, label: 'Cadre' });
     const registration_number = v.string('registration_number', { required: true, max: 60, label: 'Council registration number' });
@@ -160,6 +161,16 @@ router.post('/password', requireAuth, async (req, res) => {
 });
 
 // GET /api/auth/notifications, POST /api/auth/notifications/:id/read
+// PUT /api/auth/email  { email }  -> add or change my email address (health workers cannot remove theirs)
+router.put('/email', requireAuth, async (req, res) => {
+    const v = check(req.body);
+    const email = v.email('email', { required: req.user.role === 'practitioner', label: 'Email' });
+    v.done();
+    const { rows: [u] } = await pool.query('UPDATE users SET email = $2 WHERE id = $1 RETURNING id, role, status, phone, email', [req.user.id, email]);
+    await audit(req, 'account.email_change', 'user', req.user.id, null);
+    res.json({ user: publicUser(u), message: email ? 'Email saved.' : 'Email removed.' });
+});
+
 router.get('/notifications', requireAuth, async (req, res) => {
     const { rows } = await pool.query(
         'SELECT id, title, body, link, read_at, created_at FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',

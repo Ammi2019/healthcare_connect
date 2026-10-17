@@ -3,7 +3,7 @@
 //
 // Creates (all passwords: Demo-pass-123):
 //   admin@demo.zm                 administrator
-//   0971000001  Mary Banda        nurse in Chipata, verified and bookable, home visits, Mon–Fri 08:00–12:00
+//   0971000001  Mary Banda        nurse in Chipata (mary.banda@demo.zm), verified and bookable, home visits, Mon–Fri 08:00–12:00
 //   0971000002  Joseph Mwale      midwife in Chipata, verified and bookable, Mon–Sat 14:00–17:00
 //   0961000001  Grace Tembo       patient, with one signed visit record from Mary Banda,
 //                                 a confirmed visit with Joseph Mwale, and his request to open her file
@@ -38,15 +38,23 @@ function nextWeekday(n) {
     return d.toISOString().slice(0, 10);
 }
 
-async function verifiedPractitioner(db, hash, adminId, { phone, name, cadre, regNo, lat, lng, fee, home, slots }) {
+/** Copy a sample photo (scripts/demo-assets) into the uploads folder; returns the stored path. */
+function demoPhoto(name) {
+    const rel = path.join('photos', crypto.randomUUID() + '.jpg');
+    fs.mkdirSync(path.join(config.uploadDir, 'photos'), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, 'demo-assets', name + '.jpg'), path.join(config.uploadDir, rel));
+    return rel;
+}
+
+async function verifiedPractitioner(db, hash, adminId, { phone, email, photo, name, cadre, regNo, lat, lng, fee, home, slots }) {
     const { rows: [u] } = await db.query(
-        `INSERT INTO users (phone, password_hash, role, status) VALUES ($1, $2, 'practitioner', 'active') RETURNING id`, [phone, hash]);
+        `INSERT INTO users (phone, email, password_hash, role, status) VALUES ($1, $2, $3, 'practitioner', 'active') RETURNING id`, [phone, email, hash]);
     await db.query(
         `INSERT INTO practitioner_profiles (user_id, full_name, cadre_code, registration_number, bio, languages, latitude, longitude,
                                            service_radius_km, offers_clinic_visits, offers_home_visits, consultation_fee,
-                                           practice_address, verification_status, verified_at, verified_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 15, true, $9, $10, 'Plot 12, Umodzi Road, Chipata', 'approved', now(), $11)`,
-        [u.id, name, cadre, regNo, `${name} has worked in Eastern Province for over ten years.`, ['English', 'Nyanja'], lat, lng, home, fee, adminId]);
+                                           practice_address, verification_status, verified_at, verified_by, photo_path)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 15, true, $9, $10, 'Plot 12, Umodzi Road, Chipata', 'approved', now(), $11, $12)`,
+        [u.id, name, cadre, regNo, `${name} has worked in Eastern Province for over ten years.`, ['English', 'Nyanja'], lat, lng, home, fee, adminId, demoPhoto(photo)]);
     const nextYear = `${new Date().getFullYear() + 1}-12-31`;
     await db.query(
         `INSERT INTO credentials (practitioner_id, type, number, issuer, expires_on, file_path, status, reviewed_by, reviewed_at, approval_basis)
@@ -83,11 +91,11 @@ async function verifiedPractitioner(db, hash, adminId, { phone, name, cadre, reg
 
         const weekdays = [1, 2, 3, 4, 5];
         const mary = await verifiedPractitioner(db, hash, admin.id, {
-            phone: '+260971000001', name: 'Mary Banda', cadre: 'nurse', regNo: 'NMCZ/RN/12345', lat: -13.6357, lng: 32.6447,
+            phone: '+260971000001', email: 'mary.banda@demo.zm', photo: 'mary-banda', name: 'Mary Banda', cadre: 'nurse', regNo: 'NMCZ/RN/12345', lat: -13.6357, lng: 32.6447,
             fee: 150, home: true, slots: weekdays.map(d => [d, '08:00', '12:00']),
         });
         const joseph = await verifiedPractitioner(db, hash, admin.id, {
-            phone: '+260971000002', name: 'Joseph Mwale', cadre: 'midwife', regNo: 'NMCZ/RM/67890', lat: -13.6420, lng: 32.6590,
+            phone: '+260971000002', email: 'joseph.mwale@demo.zm', photo: 'joseph-mwale', name: 'Joseph Mwale', cadre: 'midwife', regNo: 'NMCZ/RM/67890', lat: -13.6420, lng: 32.6590,
             fee: 120, home: false, slots: [...weekdays, 6].map(d => [d, '14:00', '17:00']),
         });
 
@@ -142,10 +150,10 @@ async function verifiedPractitioner(db, hash, adminId, { phone, name, cadre, reg
 
         // A new applicant waiting for review, with a photo of his licence (sample image from test/fixtures)
         const { rows: [jb] } = await db.query(
-            `INSERT INTO users (phone, password_hash, role, status) VALUES ('+260971000003', $1, 'practitioner', 'active') RETURNING id`, [hash]);
+            `INSERT INTO users (phone, email, password_hash, role, status) VALUES ('+260971000003', 'joseph.banda@demo.zm', $1, 'practitioner', 'active') RETURNING id`, [hash]);
         await db.query(
-            `INSERT INTO practitioner_profiles (user_id, full_name, cadre_code, registration_number, latitude, longitude, practice_address)
-             VALUES ($1, 'Joseph Banda', 'clinical_officer', 'CO/2018/04567', -12.5297, 27.8494, 'Nchanga, Chingola')`, [jb.id]);
+            `INSERT INTO practitioner_profiles (user_id, full_name, cadre_code, registration_number, latitude, longitude, practice_address, photo_pending_path, photo_updated_at)
+             VALUES ($1, 'Joseph Banda', 'clinical_officer', 'CO/2018/04567', -12.5297, 27.8494, 'Nchanga, Chingola', $2, now())`, [jb.id, demoPhoto('joseph-banda')]);
         const photo = path.join('credentials', crypto.randomUUID() + '.png');
         fs.mkdirSync(path.join(config.uploadDir, 'credentials'), { recursive: true });
         fs.copyFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'sample-licence-photo.png'), path.join(config.uploadDir, photo));
