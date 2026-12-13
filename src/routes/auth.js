@@ -75,11 +75,15 @@ router.post('/register/practitioner', signupLimit, async (req, res) => {
     const email = v.email('email', { required: true, label: 'Email' });   // health workers must have an email
     const password = v.password('password');
     const cadre_code = v.string('cadre_code', { required: true, max: 40, label: 'Cadre' });
-    const registration_number = v.string('registration_number', { required: true, max: 60, label: 'Council registration number' });
+    const registration_number = v.string('registration_number', { max: 60, label: 'Council registration number' });
     v.done();
 
     const { rows: cadre } = await pool.query('SELECT code, regulator FROM cadres WHERE code = $1 AND active', [cadre_code]);
     if (!cadre.length) throw badRequest('Please correct the highlighted fields.', { cadre_code: 'Choose a cadre from the list.' });
+    // Council-registered staff give their registration number; records / front-desk staff have none
+    if (cadre[0].regulator && !registration_number) {
+        throw badRequest('Please correct the highlighted fields.', { registration_number: 'Council registration number is required.' });
+    }
 
     const hash = await bcrypt.hash(password, BCRYPT_COST);
     const user = await transaction(async db => {
@@ -96,7 +100,9 @@ router.post('/register/practitioner', signupLimit, async (req, res) => {
     res.status(201).json({
         token: issueToken(user),
         user: publicUser(user),
-        next: 'Upload your practising licence and national ID, sign the confidentiality pledge, and add your equipment. A verifier will then review your profile.'
+        next: cadre[0].regulator
+            ? 'Upload your practising licence and national ID, sign the confidentiality pledge, and add your equipment. A verifier will then review your profile.'
+            : 'Upload your national ID and sign the staff confidentiality pledge. A verifier will then review your profile.'
     });
 });
 
@@ -130,7 +136,7 @@ router.get('/me', requireAuth, async (req, res) => {
     const out = { user: publicUser(req.user) };
     if (req.user.role === 'practitioner') {
         const { rows } = await pool.query(
-            `SELECT r.*, c.name AS cadre_name FROM practitioner_readiness r JOIN cadres c ON c.code = r.cadre_code
+            `SELECT r.*, c.name AS cadre_name, c.staff_group, c.can_prescribe, c.can_dispense FROM practitioner_readiness r JOIN cadres c ON c.code = r.cadre_code
              WHERE r.practitioner_id = $1`, [req.user.id]);
         out.practitioner = rows[0] || null;
     }

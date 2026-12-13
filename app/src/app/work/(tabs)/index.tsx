@@ -1,77 +1,97 @@
-// Health worker home: where they stand (approved? bookable?), the steps still to do,
-// and the next visits.
+// Staff home: who you are and where you stand at a glance, today's numbers, quick actions,
+// what is still to do, the next visits and the patients you saw last.
 import { router } from 'expo-router';
-import { View } from 'react-native';
-import { type PractitionerProfile, type Readiness, type WorkerBooking } from '@/lib/api';
+import { Text, View } from 'react-native';
+import { type StaffHome, STAFF_GROUP, type WorkerBooking } from '@/lib/api';
 import { useApi } from '@/lib/useApi';
+import { formatDateTime } from '@/lib/format';
 import { BookingCard } from '@/components/WorkerBookingCard';
-import { Badge, Body, Button, Card, Empty, Heading, Loading, Notice, Screen, Small, Title } from '@/ui/components';
-import { space } from '@/ui/theme';
+import { PractitionerPhoto } from '@/components/PractitionerPhoto';
+import { councilLine, stepTarget, useMyPhoto } from '@/lib/staff';
+import { Empty, Heading, Loading, Notice, Screen } from '@/ui/components';
+import { ActionTile, Hero, HeroPill, ListRow, PatientAvatar, Section, StatTile, TileRow } from '@/ui/staff';
+import { space, useColors } from '@/ui/theme';
 
-// Which screen fixes each step from the API's readiness list
-function stepTarget(step: string): string | null {
-    if (step.includes('practising_licence') || step.includes('national_id')) return '/work/documents';
-    if (step === 'sign_pledge') return '/work/pledge';
-    if (step === 'add_equipment') return '/work/equipment';
-    if (step === 'add_photo' || step === 'photo_review') return '/work/profile';
-    if (step === 'add_email') return '/work/account';
-    return null;
-}
+const greeting = () => {
+    const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Africa/Lusaka' }).format(new Date()));
+    return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+};
 
 export default function WorkHome() {
-    const prof = useApi<{ profile: PractitionerProfile; readiness: Readiness }>('/practitioner/profile');
+    const home = useApi<StaffHome>('/practitioner/home');
+    const c = useColors();
     const upcoming = useApi<{ bookings: WorkerBooking[] }>('/bookings?when=upcoming');
-    const reload = () => { void prof.reload(); void upcoming.reload(); };
+    const photo = useMyPhoto(home.data?.profile.has_photo || home.data?.profile.photo_pending);
+    const reload = () => { void home.reload(); void upcoming.reload(); };
 
-    if (prof.error) return <Screen><Notice tone="danger" text={prof.error} /></Screen>;
-    if (!prof.data) return <Loading />;
-    const { profile: p, readiness: r } = prof.data;
-    const requests = (upcoming.data?.bookings || []).filter(b => b.status === 'requested');
+    if (home.error) return <Screen><Notice tone="danger" text={home.error} /></Screen>;
+    if (!home.data) return <Loading />;
+    const { profile: p, readiness: r, counts: n, recent_patients: recent } = home.data;
     const next = (upcoming.data?.bookings || []).filter(b => b.status === 'confirmed' || b.status === 'in_progress').slice(0, 3);
+    const todo = r.next_steps.filter(s => !s.waiting);
+    const waiting = r.next_steps.filter(s => s.waiting);
 
     return (
-        <Screen refreshing={prof.loading} onRefresh={reload}>
-            <Title>Hello, {p.full_name.split(' ')[0]}</Title>
-            <Small>{p.cadre_name} · {p.regulator} {p.registration_number}</Small>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginVertical: space.md }}>
-                <Badge tone={r.approved ? 'success' : 'warning'} text={r.approved ? 'Approved' : 'Not yet approved'} />
-                <Badge tone={r.bookable ? 'success' : 'neutral'} text={r.bookable ? 'Patients can book you' : 'Not bookable yet'} />
-            </View>
+        <Screen refreshing={home.loading} onRefresh={reload}>
+            <Hero>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+                    <PractitionerPhoto name={p.full_name} uri={photo} size={64} />
+                    <View style={{ flex: 1 }}>
+                        <Text style={[{ color: c.textMuted }, { fontSize: 14 }]}>{greeting()},</Text>
+                        <Text accessibilityRole="header" style={[{ color: c.text }, { fontSize: 22, fontWeight: '700' }]} numberOfLines={1}>{p.full_name}</Text>
+                        <Text style={[{ color: c.textMuted }, { fontSize: 13 }]} numberOfLines={1}>{p.cadre_name}{councilLine(p.regulator, p.registration_number)}</Text>
+                    </View>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.md }}>
+                    <HeroPill icon={r.approved ? 'shield-checkmark' : 'time'} tone={r.approved ? 'success' : 'warning'} text={r.approved ? 'Approved' : 'Not yet approved'} />
+                    <HeroPill icon="briefcase" tone="muted" text={STAFF_GROUP[p.staff_group] || 'Clinical'} />
+                    {p.staff_group === 'clinical' ? <HeroPill icon={r.bookable ? 'calendar' : 'calendar-outline'} tone={r.bookable ? 'primary' : 'muted'} text={r.bookable ? 'Patients can book you' : 'Not bookable yet'} /> : null}
+                </View>
+            </Hero>
+
+            {todo.length ? <Notice tone="warning" text={`${todo.length} thing${todo.length === 1 ? '' : 's'} to do before you can see patients. See "To do" below.`} /> : null}
+
+            <TileRow>
+                <StatTile icon="today" value={n.today} label="Visits today" onPress={() => router.push('/work/bookings')} />
+                <StatTile icon="mail-unread" value={n.waiting_confirmation} label="Waiting for you to confirm" tone={n.waiting_confirmation ? 'warning' : 'primary'} onPress={() => router.push('/work/bookings')} />
+                <StatTile icon="people" value={n.my_patients} label="My patients" onPress={() => router.push('/work/patients')} />
+                <StatTile icon="document-text" value={n.drafts} label="Records to finish" tone={n.drafts ? 'warning' : 'success'} />
+            </TileRow>
+
+            <Heading>Quick actions</Heading>
+            <TileRow>
+                <ActionTile icon="search" title="Find a patient" onPress={() => router.push('/work/patients')} />
+                <ActionTile icon="person-add" title="Register a patient" onPress={() => router.push('/work/register')} />
+                <ActionTile icon="navigate" title="Requests near me" onPress={() => router.push('/work/nearby')} />
+                {p.can_dispense
+                    ? <ActionTile icon="medkit" title="Dispense a prescription" onPress={() => router.push('/work/pharmacy')} />
+                    : <ActionTile icon="calendar" title="My bookings" onPress={() => router.push('/work/bookings')} />}
+            </TileRow>
 
             {r.next_steps.length ? (
-                <>
-                    <Heading>To do before patients can book you</Heading>
-                    {r.next_steps.map(s => {
+                <Section title="To do">
+                    {[...todo, ...waiting].map((s, i, all) => {
                         const to = stepTarget(s.step);
-                        return (
-                            <Card key={s.step} onPress={to ? () => router.push(to as never) : undefined}>
-                                <Badge tone={s.waiting ? 'info' : 'warning'} text={s.waiting ? 'Waiting for a verifier' : 'Your turn'} />
-                                <Body style={{ marginTop: 6 }}>{s.text}</Body>
-                                {to ? <Small muted={false}>Tap to do this now ›</Small> : null}
-                            </Card>
-                        );
+                        return <ListRow key={s.step} icon={s.waiting ? 'hourglass' : 'alert-circle'} tone={s.waiting ? 'muted' : 'warning'}
+                            title={s.waiting ? 'Waiting for a verifier' : 'Your turn'} subtitle={s.text}
+                            onPress={to ? () => router.push(to as never) : undefined} last={i === all.length - 1} />;
                     })}
-                </>
-            ) : <Notice tone="success" text="All checks are complete. Patients near you can find and book you." />}
-
-            {requests.length ? (
-                <>
-                    <Heading>New requests ({requests.length})</Heading>
-                    {requests.map(b => <BookingCard key={b.id} b={b} />)}
-                </>
+                </Section>
             ) : null}
 
             <Heading>Next visits</Heading>
-            {next.length ? next.map(b => <BookingCard key={b.id} b={b} />) : <Empty title="No confirmed visits yet" />}
+            {next.length ? next.map(b => <BookingCard key={b.id} b={b} />) : <Empty title="No confirmed visits yet" text="Confirmed bookings and requests you take appear here." />}
 
-            <Heading>Set up</Heading>
-            <View style={{ gap: space.sm }}>
-                <Button title="My documents" kind="secondary" onPress={() => router.push('/work/documents')} />
-                <Button title="Confidentiality pledge" kind="secondary" onPress={() => router.push('/work/pledge')} />
-                <Button title="My equipment" kind="secondary" onPress={() => router.push('/work/equipment')} />
-                <Button title="When I work" kind="secondary" onPress={() => router.push('/work/availability')} />
-                <Button title="My public profile and location" kind="secondary" onPress={() => router.push('/work/profile')} />
-            </View>
+            {recent.length ? (
+                <Section title="Patients you saw last">
+                    {recent.map((pt, i) => (
+                        <ListRow key={pt.id} icon="person" title={pt.full_name}
+                            subtitle={`${pt.patient_number} · ${pt.age_years ?? '?'} yrs · seen ${formatDateTime(pt.last_seen_at)}`}
+                            right={<PatientAvatar name={pt.full_name} sex={pt.sex} size={30} />}
+                            onPress={() => router.push(`/work/registry/${pt.id}` as never)} last={i === recent.length - 1} />
+                    ))}
+                </Section>
+            ) : null}
         </Screen>
     );
 }

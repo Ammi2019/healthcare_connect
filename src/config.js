@@ -15,7 +15,15 @@ const config = {
     equipmentValidMonths: 12,
     // Read uploaded documents automatically (OCR / PDF text) and compare them with the profile.
     // Set SCAN_DOCUMENTS=off to switch it off (reviewers can still start a scan by hand).
-    scanDocuments: !/^(off|false|0|no)$/i.test(process.env.SCAN_DOCUMENTS || '')
+    scanDocuments: !/^(off|false|0|no)$/i.test(process.env.SCAN_DOCUMENTS || ''),
+    // ---- Scaling (see docs/SCALING.md) ----
+    // 'database' when several copies of the API run behind a load balancer
+    rateLimitStore: process.env.RATE_LIMIT_STORE === 'database' ? 'database' : 'memory',
+    // Database connections per copy of the API. Total = copies x this; keep it under the database's
+    // max_connections (or put PgBouncer in front of PostgreSQL).
+    dbPoolMax: Math.max(Number(process.env.DB_POOL_MAX) || 10, 1),
+    // Copies of the API to run on this machine with `npm run start:cluster` (default: one per CPU core)
+    workers: Number(process.env.WEB_CONCURRENCY) || 0
 };
 
 /**

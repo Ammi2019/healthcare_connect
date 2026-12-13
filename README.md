@@ -13,13 +13,14 @@ healthcare_connect/
 ├── test/      unit tests and the end-to-end API test                    → test/README.md
 ├── scripts/   create the first admin, generate secrets, demo data       → scripts/README.md
 ├── docs/      code walkthrough, administrator guide                      → docs/ADMIN_GUIDE.md
+├── docs/references/  every guideline, law and form the system follows   → docs/references/README.md
 ├── app/       the mobile and web app (React Native + Expo)              → app/README.md
 ├── docs/      CODE_WALKTHROUGH.md: a guided tour of the code
 ├── .env.example   copy to .env and fill in
 └── uploads/   uploaded documents (created automatically, private, not in git)
 ```
 
-**Try it quickly:** `npm run db:reset && npm run demo:data && npm run dev`, then start the app (see [app/README.md](app/README.md)) and sign in as patient `0961000001` / `Demo-pass-123`.
+**Try it quickly:** `npm run db:reset && npm run demo:data && npm run dev`, then start the app (see [app/README.md](app/README.md)) and sign in as patient `0961000001` / `Demo-pass-123` (nurse `0971000001`, pharmacist `0971000004`; the demo prints a prescription number to dispense).
 
 **New to the code?** Start with [docs/CODE_WALKTHROUGH.md](docs/CODE_WALKTHROUGH.md). It follows a nurse from sign-up to being bookable and explains each file on the way.
 
@@ -124,6 +125,9 @@ Errors always look like `{ "error": "message", "details": { "field": "problem" }
 | Districts | `GET /api/admin/districts` (with patient counts), `PUT /api/admin/districts/:id` `{nrc_code}` to enter a district's NRC code | admin |
 | Admin files | `GET /api/admin/patients?q=` (patient number such as `HC000001-64`, name or phone), `GET /api/admin/patients/:id/file`, `GET` / `POST /api/admin/patients/:id/shares`, `POST /api/admin/shares/:id/revoke` | admin |
 | Share link | `GET /api/shared/:token` | anyone holding the link |
+| Services menu | `GET /api/reference/services?sex=&age=` (groups and their services, marked as fitting the patient or not, with the documents each follows), `GET /api/reference/documents`, `GET /api/reference/formulary?q=&category=` | anyone |
+| Prescribing | `POST /api/prescriptions` `{ encounter_id }` (the draft), `GET /api/prescriptions?encounter_id=`, `GET /api/prescriptions/:id`, `POST` / `PUT` / `DELETE …/items[/:itemId]`, `DELETE /api/prescriptions/:id` (draft), `POST …/sign` `{ password }`, `POST …/cancel` `{ reason }` | practitioner who wrote the assessment (authorised by the patient) |
+| Dispensing | `GET /api/pharmacy/prescriptions/:number`, `POST /api/pharmacy/prescriptions/:number/dispense`, `GET /api/pharmacy/dispensings` | approved pharmacist or pharmacy technologist |
 | Admin | `GET /api/admin/overview` (dashboard numbers), `POST /api/admin/staff`, `GET /api/admin/users`, `PATCH /api/admin/users/:id/status`, `GET /api/admin/audit?action=` | admin |
 
 ### How the API protects data
@@ -178,6 +182,16 @@ General patients are assessed on the **OPD Patient Record Card**, copied from th
 
 Children are also triaged with **WHO ETAT**; the database works out the category from the signs. Programme modules (Under Five, Antenatal, Family Planning, TB Screening) add their own fields to the card; they are data in `assessment_modules` (`db/seeds/002_assessment_modules.sql`). A card cannot be signed without the chief complaints, observations, examination findings, a provisional diagnosis and management (and triage for children). Once signed it never changes; corrections are added as amendments. The patient sees the same card in their file and in the PDF.
 
+### The Services menu
+
+The health worker starts a visit's record from the **Services** menu, laid out like the clinic's diagram: General Cases (Paeds, Adults), Emergency, Maternity (antenatal, labour and delivery, postnatal), Neonatal, Child health, Nutrition, Family planning, HIV/ART, TB, NCDs, Mental health, Physio, Dental, Eye, Surgery, Cervical screening, STI. Each service is an assessment module with its own fields, following the documents listed under it (WHO ETAT and IMCI, the WHO ANC model and Labour Care Guide, the Zambia HIV and TB guidelines, WHO PEN, mhGAP, the ASA classification and WHO Surgical Safety Checklist, and others). Services that do not fit the patient's age or sex are greyed out. The groups and modules are data (`db/seeds/004_services.sql`), and every document is listed in [docs/references](docs/references/README.md).
+
+### Prescriptions and the pharmacy
+
+1. From the record card the health worker opens **Prescription**, searches the formulary (`db/seeds/005_formulary.sql`: medicines available in Zambia in their standard formulations, following the Essential Medicines List) and adds each medicine with dose, frequency and duration. For tablets and capsules the quantity is worked out.
+2. They sign with their password. The prescription gets its number, appears in the patient's file (and the patient is notified), and can be downloaded as a PDF by the prescriber or the patient.
+3. At the pharmacy, the pharmacist enters the number and sees only that prescription and the patient's recorded allergies (the opening is audited). They do the four checks, record what was given (batch, expiry, register entry for controlled medicines, out of stock or substituted), and sign with their password. Part can be given now and the rest later on the same number. Each dispensing record can be downloaded as a PDF.
+
 ### How a booking works
 
 1. The patient picks a free time from `GET /api/practitioners/:id/slots` and sends `POST /api/bookings`. A home visit needs a pinned location inside the practitioner's service area. Booking does not open the patient's file: the practitioner asks separately and the patient decides.
@@ -198,6 +212,8 @@ Children are also triaged with **WHO ETAT**; the database works out the category
 | Visits | `bookings`, `messages`, `location_shares`, `safety_contacts`, `sos_alerts` |
 | Clinical record | `encounters`, `vitals`, `diagnoses`, `stg_links`, `encounter_attachments`, `encounter_amendments` |
 | Money and feedback | `payments`, `reviews`, `complaints` |
+| Services and standards | `service_groups`, `reference_documents`, `assessment_modules.service_group` / `.standards` |
+| Medicines | `medicines`, `medicine_formulations`, `prescriptions`, `prescription_items`, `dispensings`, `dispensing_items` |
 
 ## Rules the database enforces
 
@@ -219,6 +235,8 @@ These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/t
 - **Live location** keeps only the last position, and `purge_finished_location_shares()` deletes it after the visit. Only check-in and check-out points are kept on the booking.
 - Ratings only after a **completed** visit. The **audit log** cannot be edited or deleted.
 - Search (`nearby_practitioners`) returns only bookable practitioners, with their position rounded to about 1 km.
+- A **prescription** can only be written by the author of the assessment, while they have the patient's authorisation, by a cadre that may prescribe, and only with medicines in the formulary. Signing needs at least one medicine; the database then gives it a permanent number (`ZM-RX-YYMMDD-NNNNNN`) and freezes it. It can be cancelled (with a reason) only before anything is dispensed, and never deleted (`012_services_and_pharmacy.sql`).
+- **Dispensing** needs an approved health worker whose cadre may dispense (pharmacist, pharmacy technologist), a signed prescription and all four pharmacist checks. Each line needs a batch number and an unexpired expiry date, controlled medicines need the controlled-drugs register entry, and nobody can dispense more than was prescribed. Dispensing records (`ZM-DS-…`) are permanent, and the prescription's status (partly dispensed, dispensed) follows automatically.
 
 ## Before launch: to do
 
@@ -227,6 +245,8 @@ These are checked inside PostgreSQL, so a bug in the app cannot skip them. `db/t
 - **Assessment modules and triage are drafts.** The clinical review panel should check every module's fields against current Ministry of Health guidelines and SmartCare Pro forms (then set `clinically_reviewed = true`), and confirm the ETAT signs and the under-15 age limit.
 - **No adult triage scale yet.** ETAT is for children. Choose an adult scale (for example SATS) before adult emergency use.
 - **Administrator access is unrestricted by design.** Before launch, check this against the Data Protection Act 2021 and NMCZ/HPCZ confidentiality rules with a lawyer; the audit log and patient notifications are the safeguards.
+- **Service modules and the formulary are drafts.** Check every service's fields and the formulary (`004_services.sql`, `005_formulary.sql`) against the current Ministry of Health guidelines, Essential Medicines List and ZAMRA register, including which medicines are controlled. Keep the documents in `docs/references/` current.
+- **Pharmacists are HPCZ cadres**, so they cannot be approved (and cannot dispense) until the HPCZ pledge is active. The demo data switches the draft pledge on for its pharmacist; never do that on a real system.
 - **`stg_links` is empty.** The clinical team needs to map common diagnoses to sections of the Zambia STG.
 - **Ask HPCZ and NMCZ for register access.** With an API (or even a regularly published register file) licences can be confirmed automatically; adapt `src/lib/councilRegistry.js` to their format.
 - Location search uses PostgreSQL's built-in `earthdistance`. PostGIS can be added later if more advanced map features are needed.

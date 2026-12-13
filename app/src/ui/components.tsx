@@ -2,15 +2,16 @@
 // Kept small on purpose: no UI library, so the app stays light on mobile data.
 import { useState, type ReactNode } from 'react';
 import {
-    ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+    ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View,
     type TextInputProps, type ViewStyle
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { font, radius, space, useColors } from './theme';
 
 // ---------- Page ----------
-export function Screen({ children, refreshing, onRefresh, edges = ['bottom'] }: {
+export function Screen({ children, refreshing, onRefresh, edges = ['bottom'], maxWidth = 640 }: {
     children: ReactNode; refreshing?: boolean; onRefresh?: () => void; edges?: ('top' | 'bottom')[];
+    maxWidth?: number;   // reading width; dashboards such as My profile use more of a wide screen
 }) {
     const c = useColors();
     return (
@@ -19,7 +20,7 @@ export function Screen({ children, refreshing, onRefresh, edges = ['bottom'] }: 
                 contentContainerStyle={styles.page}
                 keyboardShouldPersistTaps="handled"
                 refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}>
-                <View style={styles.column}>{children}</View>
+                <View style={[styles.column, { maxWidth }]}>{children}</View>
             </ScrollView>
         </SafeAreaView>
     );
@@ -147,8 +148,8 @@ export function Badge({ text, tone = 'neutral' }: { text: string; tone?: Tone })
     } as const;
     const [bg, fg] = map[tone];
     return (
-        <View style={{ alignSelf: 'flex-start', backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 3 }}>
-            <Text style={{ color: fg, fontSize: font.small, fontWeight: '600' }}>{text}</Text>
+        <View style={{ alignSelf: 'flex-start', backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
+            <Text style={{ color: fg, fontSize: 12, fontWeight: '600' }}>{text}</Text>
         </View>
     );
 }
@@ -158,7 +159,8 @@ export function Notice({ text, tone = 'info' }: { text: string; tone?: Tone }) {
     const map = { neutral: [c.surfaceMuted, c.text], info: [c.primarySoft, c.text], success: [c.successSoft, c.text], warning: [c.warningSoft, c.text], danger: [c.dangerSoft, c.danger] } as const;
     const [bg, fg] = map[tone];
     return (
-        <View accessibilityRole={tone === 'danger' ? 'alert' : undefined} style={{ backgroundColor: bg, borderRadius: radius.md, padding: space.md, marginBottom: space.md }}>
+        <View accessibilityRole={tone === 'danger' ? 'alert' : undefined} style={{ backgroundColor: bg, borderRadius: radius.md, padding: space.md, marginBottom: space.md,
+            borderWidth: 1, borderColor: tone === 'warning' ? c.warningBorder : 'transparent' }}>
             <Text style={{ color: fg, fontSize: font.label, lineHeight: 20 }}>{text}</Text>
         </View>
     );
@@ -188,16 +190,34 @@ export function Row({ label, value }: { label: string; value: ReactNode }) {
 export function Gap({ size = space.md }: { size?: number }) { return <View style={{ height: size }} />; }
 
 // ---------- Tabs inside a screen ----------
+// As in the mockup: underlined tabs on a computer, a segmented switch on a phone.
 export function TabBar<T extends string>({ tabs, value, onChange }: { tabs: { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
     const c = useColors();
+    const phone = useWindowDimensions().width < 600;
+    if (phone) {
+        return (
+            <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: c.surfaceMuted, borderRadius: radius.md, padding: 4, gap: 4, marginBottom: space.md }}>
+                {tabs.map(t => {
+                    const on = t.value === value;
+                    return (
+                        <Pressable key={t.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(t.value)}
+                            style={{ flex: 1, minHeight: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4,
+                                backgroundColor: on ? c.surface : 'transparent' }}>
+                            <Text style={{ color: on ? c.primary : c.textMuted, fontWeight: on ? '700' : '500', fontSize: font.label }} numberOfLines={1}>{t.label}</Text>
+                        </Pressable>
+                    );
+                })}
+            </View>
+        );
+    }
     return (
-        <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: c.border, marginBottom: space.md }}>
+        <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: space.lg, borderBottomWidth: 1, borderBottomColor: c.border, marginBottom: space.md }}>
             {tabs.map(t => {
                 const on = t.value === value;
                 return (
                     <Pressable key={t.value} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onChange(t.value)}
-                        style={{ flex: 1, alignItems: 'center', paddingVertical: space.md, borderBottomWidth: 3, borderBottomColor: on ? c.primary : 'transparent', marginBottom: -1 }}>
-                        <Text style={{ color: on ? c.primary : c.textMuted, fontWeight: on ? '700' : '500', fontSize: font.label }} numberOfLines={1}>{t.label}</Text>
+                        style={{ alignItems: 'center', paddingVertical: space.md, paddingHorizontal: 2, borderBottomWidth: 3, borderBottomColor: on ? c.primary : 'transparent', marginBottom: -1 }}>
+                        <Text style={{ color: on ? c.primary : c.textMuted, fontWeight: on ? '700' : '500', fontSize: 15 }} numberOfLines={1}>{t.label}</Text>
                     </Pressable>
                 );
             })}
@@ -225,10 +245,10 @@ const styles = StyleSheet.create({
     page: { padding: space.lg, paddingBottom: space.xxl, flexGrow: 1 },
     column: { width: '100%', maxWidth: 640, alignSelf: 'center' },   // comfortable reading width on tablets and desktop
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    button: { minHeight: 48, borderRadius: radius.md, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
+    button: { minHeight: 44, borderRadius: radius.button, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
     label: { fontSize: font.label, fontWeight: '600', marginBottom: space.xs },
-    input: { borderWidth: 1, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.sm, fontSize: font.body },
+    input: { borderWidth: 1, borderRadius: radius.button, paddingHorizontal: space.md, paddingVertical: space.sm, fontSize: font.body },
     wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
     pill: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.sm, minHeight: 40, justifyContent: 'center' },
-    card: { borderWidth: 1, borderRadius: radius.lg, padding: space.lg, marginBottom: space.md },
+    card: { borderWidth: 1, borderRadius: radius.card, padding: space.lg, marginBottom: space.md },
 });

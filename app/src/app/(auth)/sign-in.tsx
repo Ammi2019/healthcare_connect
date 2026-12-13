@@ -32,9 +32,6 @@ export default function SignIn() {
             <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password"
                 onSubmitEditing={submit} error={error?.fields.password} />
             <Button title="Sign in" onPress={submit} busy={busy} disabled={!identifier || !password} />
-            <Gap />
-            <Button title="New patient? Create an account" kind="ghost" onPress={() => router.replace('/sign-up')} />
-            <Button title="Health worker? Join here" kind="ghost" onPress={() => router.replace('/sign-up-worker')} />
         </Screen>
     );
 }

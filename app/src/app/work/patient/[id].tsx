@@ -1,4 +1,4 @@
-// A patient's file, opened by a health worker the patient has authorised. Three tabs:
+// A patient's file, opened by staff caring for the patient (a booked session, or a visit they started). Three tabs:
 //   Details         contact and next-of-kin details (editable); name, date of birth and sex are
 //                   the patient's to change
 //   Health summary  allergies, long-term conditions, medicines and histories that carry across
@@ -34,7 +34,7 @@ export default function WorkPatientFile() {
         <Screen onRefresh={reload}>
             <Title>{p.full_name}</Title>
             <Small>{p.patient_number} · {p.sex === 'female' ? 'Female' : p.sex === 'male' ? 'Male' : p.sex}{p.age_years !== null ? ` · ${p.age_years} years` : ''}</Small>
-            <Small>Opened with the patient's permission. Openings and changes are recorded in their access log.</Small>
+            <Small>You can open this file because you are caring for this patient. Openings and changes are recorded in their access log.</Small>
             <TabBar<Tab> value={tab} onChange={setTab} tabs={[
                 { value: 'details', label: 'Details' }, { value: 'summary', label: 'Health summary' }, { value: 'visits', label: `Visits (${f.encounters.length})` },
             ]} />
@@ -133,6 +133,15 @@ function OwnVisitActions({ e, onSaved }: { e: Encounter; onSaved: () => Promise<
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
     if (!e.signed_at) return <Button title="Continue this record card" onPress={() => router.push(`/work/assessment/${e.id}`)} />;
+    // Owner's rule: a record stays open for editing for one day after the visit; opening it goes to editing
+    if (e.open && e.form_id) {
+        return (
+            <>
+                <Button title="Edit this record" onPress={() => router.push(`/work/assessment/${e.id}`)} />
+                <Small>Open for editing until {e.open_until ? formatDateTime(e.open_until) : 'one day after the visit'}. Every saved change is kept in the record's history{e.versions ? ` (${e.versions} version${e.versions === 1 ? '' : 's'} so far)` : ''}.</Small>
+            </>
+        );
+    }
     async function save() {
         setBusy(true); setMsg(null);
         try {
@@ -153,7 +162,7 @@ function OwnVisitActions({ e, onSaved }: { e: Encounter; onSaved: () => Promise<
                     <Button title="Add correction" onPress={save} busy={busy} disabled={!field.trim() || !value.trim() || reason.trim().length < 5} />
                 </>
             ) : <Button title="Add a correction" kind="secondary" onPress={() => setOpen(true)} />}
-            <Small>Signed records cannot be changed. A correction is added with its date and reason.</Small>
+            <Small>This record closed one day after the visit. A correction is added with its date and reason.</Small>
         </>
     );
 }

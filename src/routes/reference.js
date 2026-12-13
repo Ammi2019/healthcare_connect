@@ -7,7 +7,9 @@ const router = express.Router();
 
 // GET /api/reference/cadres  -> list of cadres (nurse, clinical officer, ...) and their council
 router.get('/cadres', async (req, res) => {
-    const { rows } = await pool.query('SELECT code, name, regulator FROM cadres WHERE active ORDER BY name');
+    const { rows } = await pool.query(
+        `SELECT code, name, regulator, staff_group FROM cadres WHERE active
+         ORDER BY array_position(ARRAY['clinical', 'pharmacy', 'laboratory', 'records'], staff_group::text), name`);
     res.json({ cadres: rows });
 });
 
@@ -47,9 +49,79 @@ router.get('/districts/:id/towns', async (req, res) => {
 // GET /api/reference/assessment-modules  -> SmartCare-style modules and their fields
 router.get('/assessment-modules', async (req, res) => {
     const { rows } = await pool.query(
-        `SELECT code, name, category, description, sex, min_age_years, max_age_years, fields, clinically_reviewed
+        `SELECT code, name, category, description, sex, min_age_years, max_age_years, fields, clinically_reviewed, service_group, standards
          FROM assessment_modules WHERE active ORDER BY sort_order`);
     res.json({ modules: rows });
+});
+
+// GET /api/reference/services?sex=female&age=0.1  -> the clinician's Services menu: groups, each with
+// its services (assessment modules) and the standards they follow. With sex and/or age (years,
+// decimals allowed), services that do not fit the patient are marked fits: false with the reason.
+router.get('/services', async (req, res) => {
+    const { moduleFitsPatient } = require('../lib/modules');
+    const sex = ['female', 'male'].includes(req.query.sex) ? req.query.sex : null;
+    const age = req.query.age !== undefined && req.query.age !== '' && Number.isFinite(Number(req.query.age)) ? Number(req.query.age) : null;
+    const { rows: groups } = await pool.query('SELECT code, name FROM service_groups WHERE active ORDER BY sort_order');
+    const { rows: modules } = await pool.query(
+        `SELECT code, name, description, sex, min_age_years, max_age_years, service_group, standards, clinically_reviewed
+         FROM assessment_modules WHERE active AND service_group IS NOT NULL ORDER BY sort_order`);
+    const { rows: docs } = await pool.query('SELECT code, title, publisher, year FROM reference_documents');
+    const byCode = Object.fromEntries(docs.map(d => [d.code, d]));
+    res.json({
+        groups: groups.map(g => ({
+            ...g,
+            services: modules.filter(m => m.service_group === g.code).map(m => {
+                // unknown sex or age: do not rule the service out on that ground
+                const reason = moduleFitsPatient(m, { sex: sex || m.sex, age_years: age });
+                return {
+                    code: m.code, name: m.name, description: m.description, clinically_reviewed: m.clinically_reviewed,
+                    fits: !reason, reason: reason || null,
+                    standards: m.standards.map(c => byCode[c] || { code: c, title: c }),
+                };
+            }),
+        })).filter(g => g.services.length),
+    });
+});
+
+// GET /api/reference/formulary?q=amox&category=  -> medicines (max 50) with their standard formulations
+router.get('/formulary', async (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 60);
+    const category = String(req.query.category || '').trim().slice(0, 60);
+    const { rows } = await pool.query(
+        `SELECT m.id, m.code, m.name, m.category, m.controlled, m.on_eml,
+                json_agg(json_build_object('id', f.id, 'code', f.code, 'dosage_form', f.dosage_form, 'strength', f.strength,
+                         'route', f.route, 'unit', f.unit, 'countable', f.countable) ORDER BY f.id) AS formulations
+         FROM medicines m JOIN medicine_formulations f ON f.medicine_id = m.id AND f.active
+         WHERE m.active AND ($1 = '' OR m.name ILIKE '%' || $1 || '%' OR m.category ILIKE '%' || $1 || '%')
+           AND ($2 = '' OR m.category = $2)
+         GROUP BY m.id ORDER BY m.category, m.name LIMIT 200`, [q, category]);
+    const { rows: cats } = await pool.query('SELECT DISTINCT category FROM medicines WHERE active ORDER BY category');
+    res.json({
+        medicines: q || category ? rows.slice(0, 50) : rows,
+        categories: cats.map(c => c.category),
+        frequencies: require('../lib/prescriptions').FREQUENCIES,
+    });
+});
+
+// GET /api/reference/documents  -> every guideline, law and classification the system follows
+router.get('/documents', async (req, res) => {
+    const { rows } = await pool.query(
+        `SELECT d.code, d.kind, d.title, d.publisher, d.year, d.edition, d.url, d.used_for,
+                COALESCE((SELECT array_agg(m.name ORDER BY m.sort_order) FROM assessment_modules m WHERE d.code = ANY(m.standards)), '{}') AS services
+         FROM reference_documents d ORDER BY d.sort_order`);
+    res.json({ documents: rows });
+});
+
+// GET /api/reference/workspace  -> the clinician workspace: services menu, every form with its sections and
+// fields, the laboratory test catalogue and the immunisation schedule (src/data/workspace-forms.json)
+router.get('/workspace', (req, res) => {
+    const workspace = require('../lib/workspace');
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.json({
+        groups: workspace.catalogue.groups.map(g => ({ name: g.name, forms: g.forms.map(f => workspace.getForm(f.id)) })),
+        lab: workspace.catalogue.lab,
+        immunisation: workspace.catalogue.immunisation,
+    });
 });
 
 // GET /api/reference/triage  -> the WHO ETAT signs, for building the triage form

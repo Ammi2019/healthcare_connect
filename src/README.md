@@ -4,7 +4,8 @@ A REST API built with **Node.js and Express 5**. It sits between the website/app
 
 ```
 src/
-├── server.js            starts the API and the hourly housekeeping
+├── server.js            starts the API and the hourly housekeeping (one copy at a time, see docs/SCALING.md)
+├── cluster.js           runs one copy of the API per CPU core: npm run start:cluster
 ├── app.js               builds the Express app: middleware + routers + error handler
 ├── config.js            reads .env and refuses to start with weak secrets
 ├── middleware/          code that runs BEFORE a route
@@ -26,9 +27,12 @@ src/
     ├── practitioner.js  a practitioner's own profile, documents, pledge, equipment, availability
     ├── verification.js  verifier review queue and decisions
     ├── search.js        public search, public profile, free time slots
-    ├── bookings.js      book, confirm, check in/out, no-show, cancel
+    ├── bookings.js      book, confirm, check in/out, no-show, cancel; "any health worker near me"
+    │                    requests: nearby staff are notified and one takes it
     ├── consents.js      list and withdraw access to a patient file
-    ├── encounters.js    the standard assessment: histories, vitals, ETAT triage, exam, diagnosis, plan, sign
+    ├── registry.js      staff: search all patients, register a walk-in, my patients (migration 013)
+    ├── encounters.js    the standard assessment: histories, vitals, ETAT triage, exam, diagnosis, plan, sign;
+    │                    started from a booking or for a walk-in (any approved staff member, anywhere in Zambia)
     ├── patientFiles.js  an authorised practitioner reads or updates a patient's file
     ├── myFile.js        the patient's own file: view, export, access log, requests, sharing
     ├── shared.js        public: open a share link

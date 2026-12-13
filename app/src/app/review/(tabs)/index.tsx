@@ -42,7 +42,7 @@ export default function ReviewQueue() {
             {list.map(p => {
                 const flagged = p.docs.filter(d => d.scan_outcome && d.scan_outcome !== 'match').length;
                 return (
-                    <Card key={p.id} onPress={() => router.push(`/review/practitioner/${p.id}`)} accessibilityLabel={`Review ${p.name}`}>
+                    <Card key={p.id} accessibilityLabel={`Review ${p.name}`}>
                         <Body style={{ fontWeight: '600' }}>{p.name}</Body>
                         <Small>{CADRE(p.cadre)} · waiting since {formatDateTime(p.since)}</Small>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.sm }}>

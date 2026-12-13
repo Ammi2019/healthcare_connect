@@ -40,15 +40,15 @@ export default function AdminOverview() {
                 <Tile label="Equipment to check" value={o.equipment_waiting} tone="warning" href="/review" />
                 <Tile label="Licences expiring in 30 days" value={o.licences_expiring_30d} tone="warning" />
                 <Tile label="Districts without NRC code" value={o.districts_without_code} tone="warning" href="/review/districts" />
-                <Tile label="Suspended accounts" value={o.suspended} href="/review/users" />
+                <Tile label="Suspended accounts" value={o.suspended} />
             </Grid>
             <Heading>People</Heading>
             <Grid>
                 <Tile label="Patients" value={o.patients} href="/review/patients" />
-                <Tile label="Health workers" value={r.practitioner || 0} href="/review/users" />
+                <Tile label="Health workers" value={r.practitioner || 0} />
                 <Tile label="Approved health workers" value={o.practitioners_approved} />
                 <Tile label="Can be booked" value={o.practitioners_bookable} />
-                <Tile label="Verifiers and admins" value={(r.verifier || 0) + (r.admin || 0)} href="/review/staff" />
+                <Tile label="Verifiers and admins" value={(r.verifier || 0) + (r.admin || 0)} />
                 <Tile label="New accounts (7 days)" value={o.new_users_7d} />
             </Grid>
             <Heading>Activity</Heading>

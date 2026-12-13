@@ -12,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { Loading } from '@/ui/components';
 import { useColors } from '@/ui/theme';
+import '@/lib/webFont';
 
 function Navigator() {
     const { ready, user } = useAuth();

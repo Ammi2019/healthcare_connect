@@ -21,6 +21,11 @@ export function formatTime(iso: string | Date): string {
 export function formatDateTime(iso: string | Date): string {
     return `${formatDay(iso)}, ${formatTime(iso)}`;
 }
+/** Date and time of a clinical record, always with the year: "Sun 1 Nov 2026, 18:41" */
+export function formatStamp(iso: string | Date): string {
+    const d = local(iso);
+    return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${formatTime(iso)}`;
+}
 /** A plain date "2026-10-19" (no time) as "19 Oct 2026" */
 export function formatDate(ymd: string | null): string {
     if (!ymd) return '';
@@ -46,7 +51,8 @@ export const BOOKING_STATUS: Record<string, string> = {
     completed: 'Completed', cancelled: 'Cancelled', no_show: 'Missed'
 };
 export const CADRE: Record<string, string> = {
-    nurse: 'Nurse', midwife: 'Midwife', clinical_officer: 'Clinical officer', medical_doctor: 'Doctor', physiotherapist: 'Physiotherapist'
+    nurse: 'Nurse', midwife: 'Midwife', clinical_officer: 'Clinical officer', medical_doctor: 'Doctor', physiotherapist: 'Physiotherapist',
+    pharmacist: 'Pharmacist', pharmacy_technologist: 'Pharmacy technologist'
 };
 export const cadreName = (code: string) => CADRE[code] || code.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
 

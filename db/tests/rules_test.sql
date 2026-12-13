@@ -111,13 +111,14 @@ SELECT pg_temp.expect_error($$INSERT INTO bookings (patient_id, practitioner_id,
            now() + interval '2 days', now() + interval '2 days 30 minutes'$$,
     'home visit needs a pinned location');
 
--- Patient file access needs consent
-SELECT pg_temp.expect(NOT can_access_patient_file((SELECT v FROM t_ids WHERE k='nurse'), (SELECT v FROM t_ids WHERE k='patient')),
-    'no access without consent');
-
+-- Patient file access (013): a confirmed booking with the patient opens the file
+SELECT pg_temp.expect(can_access_patient_file((SELECT v FROM t_ids WHERE k='nurse'), (SELECT v FROM t_ids WHERE k='patient')),
+    'a confirmed booking gives access');
+SELECT pg_temp.expect(NOT can_access_patient_file((SELECT v FROM t_ids WHERE k='co'), (SELECT v FROM t_ids WHERE k='patient')),
+    'no access for staff with no booking who have not seen the patient');
 SELECT pg_temp.expect_error($$INSERT INTO encounters (patient_file_id, practitioner_id, presenting_complaint)
-    SELECT pf.id, (SELECT v FROM t_ids WHERE k='nurse'), 'fever' FROM patient_files pf$$,
-    'cannot write an encounter without consent');
+    SELECT pf.id, (SELECT v FROM t_ids WHERE k='co'), 'fever' FROM patient_files pf$$,
+    'an unapproved staff member cannot start a visit');
 
 SELECT pg_temp.expect_error($$INSERT INTO consents (patient_id, practitioner_id, scope, booking_id, granted_by)
     SELECT (SELECT v FROM t_ids WHERE k='patient'), (SELECT v FROM t_ids WHERE k='nurse'), 'single_visit',
@@ -157,11 +158,24 @@ SELECT v, '1F4Z', 'Malaria, unspecified', 'B54', 'Unspecified malaria', true FRO
 SELECT pg_temp.expect_error($$INSERT INTO diagnoses (encounter_id, icd10_code, is_primary) SELECT v, 'R50.9', true FROM t_ids WHERE k='enc'$$,
     'only one primary diagnosis per encounter');
 
--- Sign, then try to change
+-- Sign: within one day of the visit the record stays open (016), but not whose or when it is
 UPDATE encounters SET signed_at = now() WHERE id = (SELECT v FROM t_ids WHERE k='enc');
+UPDATE encounters SET plan = 'changed within the day' WHERE id = (SELECT v FROM t_ids WHERE k='enc');
+SELECT pg_temp.expect((SELECT plan = 'changed within the day' FROM encounters WHERE id = (SELECT v FROM t_ids WHERE k='enc')),
+    'a signed record can be edited within one day of the visit');
+SELECT pg_temp.expect_error($$UPDATE encounters SET signed_at = NULL WHERE id = (SELECT v FROM t_ids WHERE k='enc')$$,
+    'a signed record cannot be un-signed');
+INSERT INTO encounter_versions (encounter_id, version, kind, form_values, saved_by)
+SELECT v, 1, 'signed', '{}', (SELECT v FROM t_ids WHERE k='nurse') FROM t_ids WHERE k='enc';
+SELECT pg_temp.expect_error($$UPDATE encounter_versions SET form_values = '{"x":1}'$$, 'record history cannot be changed');
+SELECT pg_temp.expect_error($$DELETE FROM encounter_versions$$, 'record history cannot be deleted');
+-- After the day it closes. (Only a test moves the visit back; the guard is off for one statement.)
+ALTER TABLE encounters DISABLE TRIGGER encounters_guard;
+UPDATE encounters SET encounter_at = now() - interval '2 days' WHERE id = (SELECT v FROM t_ids WHERE k='enc');
+ALTER TABLE encounters ENABLE TRIGGER encounters_guard;
 
 SELECT pg_temp.expect_error($$UPDATE encounters SET plan = 'changed' WHERE id = (SELECT v FROM t_ids WHERE k='enc')$$,
-    'signed encounter cannot be edited');
+    'signed encounter cannot be edited after its day');
 SELECT pg_temp.expect_error($$DELETE FROM encounters WHERE id = (SELECT v FROM t_ids WHERE k='enc')$$,
     'signed encounter cannot be deleted');
 SELECT pg_temp.expect_error($$UPDATE diagnoses SET icd10_code = 'A00'$$,
@@ -171,10 +185,11 @@ INSERT INTO encounter_amendments (encounter_id, author_id, reason, field, new_va
 SELECT v, (SELECT v FROM t_ids WHERE k='nurse'), 'Typo in plan', 'plan', 'Review in 2 days' FROM t_ids WHERE k='enc';
 SELECT pg_temp.expect_error($$DELETE FROM encounter_amendments$$, 'amendments are permanent');
 
--- Withdrawn consent removes access
+-- Seeing the patient made them the nurse's: access stays after the consent is withdrawn (013)
+SELECT pg_temp.expect((SELECT visits = 1 FROM care_relationships WHERE staff_id = (SELECT v FROM t_ids WHERE k='nurse')), 'the visit recorded the care relationship');
 UPDATE consents SET withdrawn_at = now();
-SELECT pg_temp.expect(NOT can_access_patient_file((SELECT v FROM t_ids WHERE k='nurse'), (SELECT v FROM t_ids WHERE k='patient')),
-    'access ends when consent is withdrawn');
+SELECT pg_temp.expect(can_access_patient_file((SELECT v FROM t_ids WHERE k='nurse'), (SELECT v FROM t_ids WHERE k='patient')),
+    'access stays with the staff member who has seen the patient');
 SELECT pg_temp.expect_error($$UPDATE consents SET withdrawn_at = NULL$$, 'a withdrawn consent cannot be switched back on');
 SELECT pg_temp.expect_error($$DELETE FROM consents$$, 'consent records are never deleted');
 -- The nurse asks again and the patient gives consent again (a new record)

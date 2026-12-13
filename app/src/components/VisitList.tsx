@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { type Encounter } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatDateTime, formatStamp } from '@/lib/format';
 import { cardForAge, cardTitle, diagnosisText } from '@/lib/recordCard';
 import { VisitRecord } from '@/components/VisitRecord';
 import { Badge, Body, Card, Small } from '@/ui/components';
@@ -31,10 +31,10 @@ function VisitRow({ e, open, onToggle, actions }: { e: Encounter; open: boolean;
     return (
         <Card>
             <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
-                accessibilityLabel={`Visit on ${formatDateTime(e.encounter_at)} with ${e.practitioner_name}, ${e.cadre_name}`}>
+                accessibilityLabel={`Assessment on ${formatStamp(e.encounter_at)} with ${e.practitioner_name}, ${e.cadre_name}`}>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.sm }}>
                     <View style={{ flex: 1 }}>
-                        <Body style={{ fontWeight: '700' }}>{formatDateTime(e.encounter_at)}</Body>
+                        <Body style={{ fontWeight: '700' }}>{formatStamp(e.encounter_at)}</Body>
                         <Body>{e.practitioner_name}</Body>
                         <Small muted={false}>{e.cadre_name}</Small>
                     </View>

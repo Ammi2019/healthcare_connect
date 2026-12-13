@@ -11,7 +11,7 @@ const CADRES = ['Doctors', 'Clinical officers', 'Nurses', 'Midwives', 'Physiothe
 const POINTS: { icon: keyof typeof Ionicons.glyphMap; text: string }[] = [
     { icon: 'shield-checkmark', text: 'Every health worker\'s licence, confidentiality pledge and equipment are checked.' },
     { icon: 'home', text: 'Book a visit at the clinic, at home, or by phone.' },
-    { icon: 'lock-closed', text: 'Your file is yours: health workers must ask before they open it.' },
+    { icon: 'lock-closed', text: 'Your file is private: only health workers caring for you can open it, and you see every time they do.' },
 ];
 
 export default function Welcome() {
@@ -51,14 +51,9 @@ export default function Welcome() {
                                 </View>
                             ))}
                         </View>
-
-                        <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up')}
-                            style={({ pressed }) => [styles.primary, { opacity: pressed ? 0.9 : 1 }]}>
-                            <Text style={styles.primaryText}>I need care: create a patient account</Text>
-                        </Pressable>
                         <Pressable accessibilityRole="button" onPress={() => router.push('/sign-up-worker')}
                             style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.8 : 1 }]}>
-                            <Text style={styles.secondaryText}>I'm a health worker: join</Text>
+                            <Text style={styles.secondaryText}>I'm a health worker or staff: join</Text>
                         </Pressable>
                         <Pressable accessibilityRole="button" onPress={() => router.push('/sign-in')}
                             style={({ pressed }) => [styles.link, { opacity: pressed ? 0.7 : 1 }]}>

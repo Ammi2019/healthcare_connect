@@ -25,7 +25,6 @@ export default function ReviewTabs() {
             <Tabs.Screen name="overview" options={adminOnly('Dashboard', 'speedometer')} />
             <Tabs.Screen name="index" options={{ title: 'To review', tabBarIcon: icon('shield-checkmark') }} />
             <Tabs.Screen name="patients" options={adminOnly('Patients', 'folder-open')} />
-            <Tabs.Screen name="users" options={adminOnly('Users', 'people')} />
             <Tabs.Screen name="account" options={{ title: admin ? 'More' : 'Account', tabBarIcon: icon(admin ? 'menu' : 'person-circle') }} />
         </Tabs>
     );

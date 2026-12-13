@@ -1,0 +1,3194 @@
+{
+ "_source": "Clinician Services Mockup (Healthcare Connect design canvas), October 2026. The forms, standards, laboratory catalogue and immunisation schedule are the mockup's; nothing was added.",
+ "pre": {
+  "title": "Triage & vital signs",
+  "note": "Recorded at every visit",
+  "fields": [
+   {
+    "label": "Triage category (WHO ETAT)",
+    "type": "sel",
+    "extra": "Emergency – red,Priority – yellow,Queue – green"
+   },
+   {
+    "label": "Temperature",
+    "type": "num",
+    "extra": "°C"
+   },
+   {
+    "label": "Pulse",
+    "type": "num",
+    "extra": "bpm"
+   },
+   {
+    "label": "Respiratory rate",
+    "type": "num",
+    "extra": "/min"
+   },
+   {
+    "label": "Blood pressure",
+    "type": "txt",
+    "extra": "mmHg"
+   },
+   {
+    "label": "SpO₂",
+    "type": "num",
+    "extra": "%"
+   },
+   {
+    "label": "Weight",
+    "type": "num",
+    "extra": "kg"
+   }
+  ]
+ },
+ "post": {
+  "title": "Diagnosis & plan",
+  "note": "ICD-10 / ICD-11 · Zambia STG 2020 — medicines go in the prescription below",
+  "fields": [
+   {
+    "label": "Diagnosis",
+    "type": "dx",
+    "extra": ""
+   },
+   {
+    "label": "Laboratory investigations",
+    "type": "lablink",
+    "extra": ""
+   },
+   {
+    "label": "Radiological examinations (imaging)",
+    "type": "img",
+    "extra": "X-ray,MRI,CT scan,Ultrasound"
+   },
+   {
+    "label": "Non-drug management / advice",
+    "type": "area",
+    "extra": ""
+   },
+   {
+    "label": "Referral",
+    "type": "sel",
+    "extra": "None,Higher-level facility,Specialist,Community / home-based care"
+   },
+   {
+    "label": "Follow-up date",
+    "type": "date",
+    "extra": ""
+   }
+  ]
+ },
+ "groups": [
+  {
+   "name": "General Cases",
+   "forms": [
+    {
+     "id": "gen-paeds",
+     "name": "Paeds (Paediatric Patient Record Card)",
+     "own": true,
+     "standards": [
+      "Paediatric Patient Record Card (Ministry of Health)",
+      "Zambia STG 2020"
+     ],
+     "sections": [
+      {
+       "title": "Observations / vitals",
+       "note": "Recorded at registration",
+       "fields": [
+        {
+         "label": "Date",
+         "type": "date",
+         "extra": ""
+        },
+        {
+         "label": "Time of registration",
+         "type": "time",
+         "extra": ""
+        },
+        {
+         "label": "BP",
+         "type": "txt",
+         "extra": "mmHg"
+        },
+        {
+         "label": "Pulse",
+         "type": "num",
+         "extra": "bpm"
+        },
+        {
+         "label": "Temperature",
+         "type": "num",
+         "extra": "°C"
+        },
+        {
+         "label": "Weight",
+         "type": "num",
+         "extra": "kg"
+        },
+        {
+         "label": "RBS / FBS",
+         "type": "sel",
+         "extra": "RBS,FBS"
+        },
+        {
+         "label": "Blood glucose result",
+         "type": "num",
+         "extra": "mmol/L"
+        },
+        {
+         "label": "RDT",
+         "type": "sel",
+         "extra": "Not done,Positive,Negative"
+        }
+       ]
+      },
+      {
+       "title": "Medical history",
+       "note": "",
+       "fields": [
+        {
+         "label": "Chief complaints",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "History of presenting complaints",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Review of systems",
+       "note": "Every body system. Mark each one; tick the complaints present and add details.",
+       "fields": [
+        {
+         "label": "General / constitutional",
+         "type": "ros",
+         "extra": "Fever,Weight loss,Poor appetite / feeding,Lethargy / fatigue,Night sweats,Failure to thrive"
+        },
+        {
+         "label": "Integumentary system (skin, hair & nails)",
+         "type": "ros",
+         "extra": "Rash,Itching,Jaundice,Sores / ulcers,Swellings,Hair or nail changes"
+        },
+        {
+         "label": "Respiratory (RS)",
+         "type": "ros",
+         "extra": "Cough,Difficulty breathing,Fast breathing,Wheeze,Noisy breathing (stridor),Chest pain,Coughing blood"
+        },
+        {
+         "label": "Cardiovascular (CVS)",
+         "type": "ros",
+         "extra": "Chest pain,Palpitations,Easy fatigability,Sweating or tiring on feeding,Swelling of legs or face,Blue lips (cyanosis),Fainting"
+        },
+        {
+         "label": "Gastrointestinal (GIT)",
+         "type": "ros",
+         "extra": "Vomiting,Diarrhoea,Blood in stool,Abdominal pain,Constipation,Abdominal swelling,Difficulty swallowing"
+        },
+        {
+         "label": "Urinary system",
+         "type": "ros",
+         "extra": "Painful urination,Frequency,Blood in urine,Reduced urine output,Bedwetting (new),Loin pain"
+        },
+        {
+         "label": "Reproductive system",
+         "type": "ros",
+         "extra": "Genital discharge,Genital sores,Genital itching,Scrotal pain or swelling,Menstrual problems,Breast changes"
+        },
+        {
+         "label": "Musculoskeletal (MS)",
+         "type": "ros",
+         "extra": "Joint pain,Joint swelling,Limp / unable to walk,Muscle weakness,Bone pain,Back pain"
+        },
+        {
+         "label": "Central nervous system (CNS)",
+         "type": "ros",
+         "extra": "Convulsions,Altered consciousness,Neck stiffness,Weakness of limbs,Numbness,Developmental delay or regression,Irritability"
+        },
+        {
+         "label": "Endocrine system",
+         "type": "ros",
+         "extra": "Excessive thirst,Excessive urination,Poor growth,Heat or cold intolerance"
+        }
+       ]
+      },
+      {
+       "title": "Birth, immunisation & past history",
+       "note": "Immunisations are matched to the child’s age; missed doses are flagged",
+       "fields": [
+        {
+         "label": "Birth / neonatal history",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Immunisation schedule",
+         "type": "imm",
+         "extra": ""
+        },
+        {
+         "label": "Past medical history",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Drug history",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Family history",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "On examination",
+       "note": "Every body system. Mark each one; tick the findings and add details.",
+       "fields": [
+        {
+         "label": "General appearance",
+         "type": "exam",
+         "extra": "Ill-looking,Pallor,Jaundice,Cyanosis,Dehydration,Oedema,Wasting,Lymphadenopathy,Finger clubbing"
+        },
+        {
+         "label": "Integumentary system (skin, hair & nails)",
+         "type": "exam",
+         "extra": "Rash,Lesions / ulcers,Reduced skin turgor,Petechiae / bruising,Scabies,Burns / wounds"
+        },
+        {
+         "label": "Head, eyes, ears, nose & throat (HEENT)",
+         "type": "exam",
+         "extra": "Bulging fontanelle,Sunken fontanelle,Conjunctival pallor,Eye discharge,Ear discharge / red eardrum,Inflamed throat / tonsils,Oral thrush,Dry mouth"
+        },
+        {
+         "label": "Neck",
+         "type": "exam",
+         "extra": "Neck stiffness,Enlarged lymph nodes,Goitre,Raised JVP"
+        },
+        {
+         "label": "Respiratory (RS)",
+         "type": "exam",
+         "extra": "Fast breathing,Chest indrawing,Nasal flaring,Crackles,Wheeze,Reduced air entry,Dull percussion"
+        },
+        {
+         "label": "Cardiovascular (CVS)",
+         "type": "exam",
+         "extra": "Tachycardia,Bradycardia,Murmur,Weak pulses,Capillary refill over 3 s,Displaced apex"
+        },
+        {
+         "label": "Abdomen (GIT)",
+         "type": "exam",
+         "extra": "Distension,Tenderness,Hepatomegaly,Splenomegaly,Mass,Guarding / rigidity,Abnormal bowel sounds"
+        },
+        {
+         "label": "Urinary system",
+         "type": "exam",
+         "extra": "Renal angle tenderness,Palpable kidney,Suprapubic tenderness,Distended bladder"
+        },
+        {
+         "label": "Reproductive system",
+         "type": "exam",
+         "extra": "Genital lesions,Discharge,Inguinal hernia,Undescended testis,Scrotal swelling,Breast lump"
+        },
+        {
+         "label": "Musculoskeletal (MS)",
+         "type": "exam",
+         "extra": "Joint swelling,Deformity,Reduced movement,Bone tenderness,Muscle wasting"
+        },
+        {
+         "label": "Central nervous system (CNS)",
+         "type": "exam",
+         "extra": "Altered consciousness (AVPU),Abnormal tone,Abnormal reflexes,Limb weakness,Meningeal signs,Developmental concerns"
+        },
+        {
+         "label": "Other examination findings",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Diagnosis",
+       "note": "Search the ICD-10 or ICD-11 list built into the app (works offline)",
+       "fields": [
+        {
+         "label": "Diagnosis",
+         "type": "dx",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Laboratory investigations",
+       "note": "Requested and resulted in the Laboratory tab",
+       "fields": [
+        {
+         "label": "Laboratory investigations",
+         "type": "lablink",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Radiological examinations",
+       "note": "X-ray, MRI, CT scan and ultrasound: requests and results",
+       "fields": [
+        {
+         "label": "Radiological examinations (imaging)",
+         "type": "img",
+         "extra": "X-ray,MRI,CT scan,Ultrasound"
+        }
+       ]
+      },
+      {
+       "title": "Management",
+       "note": "Medicines go in the prescription below",
+       "fields": [
+        {
+         "label": "Management",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "OPD & discharge diagnosis",
+       "note": "",
+       "fields": [
+        {
+         "label": "OPD diagnosis",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Admitted to ward",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Final diagnosis on discharge / death",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Unconfirmed diagnosis on discharge / death",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "gen-adults",
+     "name": "Adults",
+     "own": false,
+     "standards": [
+      "Zambia STG 2020",
+      "Clinical history & exam (SOAP)",
+      "Provider-initiated HIV testing"
+     ],
+     "sections": [
+      {
+       "title": "History",
+       "note": "",
+       "fields": [
+        {
+         "label": "Presenting complaint",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "History of presenting complaint",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Past medical history",
+         "type": "chk",
+         "extra": "Hypertension,Diabetes,HIV,TB (past),Asthma,Epilepsy,Sickle cell,None"
+        },
+        {
+         "label": "Current medicines",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Allergies",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Possible pregnancy (women 15–49)",
+         "type": "sel",
+         "extra": "N/A,No,Yes,Unsure"
+        },
+        {
+         "label": "Smoking",
+         "type": "sel",
+         "extra": "Never,Former,Current"
+        },
+        {
+         "label": "Alcohol",
+         "type": "sel",
+         "extra": "None,Occasional,Harmful use"
+        }
+       ]
+      },
+      {
+       "title": "Review of systems",
+       "note": "Every body system. Mark each one; tick the complaints present and add details.",
+       "fields": [
+        {
+         "label": "General / constitutional",
+         "type": "ros",
+         "extra": "Fever,Weight loss,Poor appetite / feeding,Lethargy / fatigue,Night sweats,Failure to thrive"
+        },
+        {
+         "label": "Integumentary system (skin, hair & nails)",
+         "type": "ros",
+         "extra": "Rash,Itching,Jaundice,Sores / ulcers,Swellings,Hair or nail changes"
+        },
+        {
+         "label": "Respiratory (RS)",
+         "type": "ros",
+         "extra": "Cough,Difficulty breathing,Fast breathing,Wheeze,Noisy breathing (stridor),Chest pain,Coughing blood"
+        },
+        {
+         "label": "Cardiovascular (CVS)",
+         "type": "ros",
+         "extra": "Chest pain,Palpitations,Easy fatigability,Sweating or tiring on feeding,Swelling of legs or face,Blue lips (cyanosis),Fainting"
+        },
+        {
+         "label": "Gastrointestinal (GIT)",
+         "type": "ros",
+         "extra": "Vomiting,Diarrhoea,Blood in stool,Abdominal pain,Constipation,Abdominal swelling,Difficulty swallowing"
+        },
+        {
+         "label": "Urinary system",
+         "type": "ros",
+         "extra": "Painful urination,Frequency,Blood in urine,Reduced urine output,Bedwetting (new),Loin pain"
+        },
+        {
+         "label": "Reproductive system",
+         "type": "ros",
+         "extra": "Genital discharge,Genital sores,Genital itching,Scrotal pain or swelling,Menstrual problems,Breast changes"
+        },
+        {
+         "label": "Musculoskeletal (MS)",
+         "type": "ros",
+         "extra": "Joint pain,Joint swelling,Limp / unable to walk,Muscle weakness,Bone pain,Back pain"
+        },
+        {
+         "label": "Central nervous system (CNS)",
+         "type": "ros",
+         "extra": "Convulsions,Altered consciousness,Neck stiffness,Weakness of limbs,Numbness,Developmental delay or regression,Irritability"
+        },
+        {
+         "label": "Endocrine system",
+         "type": "ros",
+         "extra": "Excessive thirst,Excessive urination,Poor growth,Heat or cold intolerance"
+        }
+       ]
+      },
+      {
+       "title": "Examination",
+       "note": "Every body system. Mark each one; tick the findings and add details.",
+       "fields": [
+        {
+         "label": "General appearance",
+         "type": "exam",
+         "extra": "Ill-looking,Pallor,Jaundice,Cyanosis,Dehydration,Oedema,Wasting,Lymphadenopathy,Finger clubbing"
+        },
+        {
+         "label": "Integumentary system (skin, hair & nails)",
+         "type": "exam",
+         "extra": "Rash,Lesions / ulcers,Reduced skin turgor,Petechiae / bruising,Scabies,Burns / wounds"
+        },
+        {
+         "label": "Head, eyes, ears, nose & throat (HEENT)",
+         "type": "exam",
+         "extra": "Bulging fontanelle,Sunken fontanelle,Conjunctival pallor,Eye discharge,Ear discharge / red eardrum,Inflamed throat / tonsils,Oral thrush,Dry mouth"
+        },
+        {
+         "label": "Neck",
+         "type": "exam",
+         "extra": "Neck stiffness,Enlarged lymph nodes,Goitre,Raised JVP"
+        },
+        {
+         "label": "Respiratory (RS)",
+         "type": "exam",
+         "extra": "Fast breathing,Chest indrawing,Nasal flaring,Crackles,Wheeze,Reduced air entry,Dull percussion"
+        },
+        {
+         "label": "Cardiovascular (CVS)",
+         "type": "exam",
+         "extra": "Tachycardia,Bradycardia,Murmur,Weak pulses,Capillary refill over 3 s,Displaced apex"
+        },
+        {
+         "label": "Abdomen (GIT)",
+         "type": "exam",
+         "extra": "Distension,Tenderness,Hepatomegaly,Splenomegaly,Mass,Guarding / rigidity,Abnormal bowel sounds"
+        },
+        {
+         "label": "Urinary system",
+         "type": "exam",
+         "extra": "Renal angle tenderness,Palpable kidney,Suprapubic tenderness,Distended bladder"
+        },
+        {
+         "label": "Reproductive system",
+         "type": "exam",
+         "extra": "Genital lesions,Discharge,Inguinal hernia,Undescended testis,Scrotal swelling,Breast lump"
+        },
+        {
+         "label": "Musculoskeletal (MS)",
+         "type": "exam",
+         "extra": "Joint swelling,Deformity,Reduced movement,Bone tenderness,Muscle wasting"
+        },
+        {
+         "label": "Central nervous system (CNS)",
+         "type": "exam",
+         "extra": "Altered consciousness (AVPU),Abnormal tone,Abnormal reflexes,Limb weakness,Meningeal signs,Developmental concerns"
+        },
+        {
+         "label": "Other examination findings",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Point-of-care tests",
+       "note": "",
+       "fields": [
+        {
+         "label": "Malaria RDT",
+         "type": "sel",
+         "extra": "Not done,Positive,Negative"
+        },
+        {
+         "label": "HIV test offered",
+         "type": "sel",
+         "extra": "Accepted,Declined,Known positive"
+        },
+        {
+         "label": "Random blood glucose",
+         "type": "num",
+         "extra": "mmol/L"
+        },
+        {
+         "label": "Urinalysis",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Emergency / Casualty",
+   "forms": [
+    {
+     "id": "em-paeds",
+     "name": "Paeds emergency (ETAT)",
+     "own": false,
+     "standards": [
+      "WHO ETAT",
+      "IMNCI referral"
+     ],
+     "sections": [
+      {
+       "title": "Emergency signs (ABCD)",
+       "note": "",
+       "fields": [
+        {
+         "label": "Airway & breathing",
+         "type": "chk",
+         "extra": "Obstructed breathing,Central cyanosis,Severe respiratory distress"
+        },
+        {
+         "label": "Circulation",
+         "type": "chk",
+         "extra": "Cold hands,Capillary refill over 3 s,Weak fast pulse"
+        },
+        {
+         "label": "Coma / convulsing",
+         "type": "chk",
+         "extra": "Coma (AVPU P or U),Convulsing now"
+        },
+        {
+         "label": "Severe dehydration (with diarrhoea)",
+         "type": "chk",
+         "extra": "Lethargy,Sunken eyes,Very slow skin pinch"
+        }
+       ]
+      },
+      {
+       "title": "Priority signs",
+       "note": "",
+       "fields": [
+        {
+         "label": "Priority signs",
+         "type": "chk",
+         "extra": "Tiny baby (under 2 months),Very high temperature,Trauma / urgent surgical,Severe pallor,Poisoning,Severe pain,Respiratory distress,Restless / irritable / lethargic,Urgent referral,Visible severe wasting,Oedema of both feet,Major burns"
+        }
+       ]
+      },
+      {
+       "title": "Emergency treatment",
+       "note": "",
+       "fields": [
+        {
+         "label": "Treatment given",
+         "type": "chk",
+         "extra": "Airway positioning,Oxygen,Bag-valve-mask,IV / IO fluids,10% glucose,Anticonvulsant,Kept warm"
+        },
+        {
+         "label": "Time treatment started",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Response",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "em-adults",
+     "name": "Adult emergency",
+     "own": false,
+     "standards": [
+      "ABCDE primary survey",
+      "Glasgow Coma Scale",
+      "Zambia STG 2020"
+     ],
+     "sections": [
+      {
+       "title": "Primary survey (ABCDE)",
+       "note": "",
+       "fields": [
+        {
+         "label": "Airway",
+         "type": "sel",
+         "extra": "Patent,At risk,Obstructed"
+        },
+        {
+         "label": "Breathing",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Circulation",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "GCS (E / V / M)",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Pupils",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Exposure / injuries",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "History (AMPLE)",
+       "note": "",
+       "fields": [
+        {
+         "label": "Allergies",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Medications",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Past history",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Last meal",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Events / mechanism",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Interventions",
+       "note": "",
+       "fields": [
+        {
+         "label": "Done",
+         "type": "chk",
+         "extra": "Oxygen,IV access,Fluids,Glucose checked,C-spine protection,Splinting,Analgesia,Urinary catheter"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Maternity",
+   "forms": [
+    {
+     "id": "mat-anc",
+     "name": "Antenatal care (ANC)",
+     "own": false,
+     "standards": [
+      "WHO 2016 ANC model (8 contacts)",
+      "Zambia ANC card",
+      "Triple elimination (HIV, syphilis, HepB)"
+     ],
+     "sections": [
+      {
+       "title": "Contact & obstetric history",
+       "note": "",
+       "fields": [
+        {
+         "label": "ANC contact",
+         "type": "sel",
+         "extra": "1,2,3,4,5,6,7,8"
+        },
+        {
+         "label": "Gravida",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Para",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "LMP",
+         "type": "date",
+         "extra": ""
+        },
+        {
+         "label": "EDD",
+         "type": "date",
+         "extra": ""
+        },
+        {
+         "label": "Gestational age",
+         "type": "num",
+         "extra": "weeks"
+        },
+        {
+         "label": "Previous complications",
+         "type": "chk",
+         "extra": "Caesarean section,PPH,Pre-eclampsia,Stillbirth,Miscarriage,Preterm birth,None"
+        }
+       ]
+      },
+      {
+       "title": "Examination",
+       "note": "",
+       "fields": [
+        {
+         "label": "Fundal height",
+         "type": "num",
+         "extra": "cm"
+        },
+        {
+         "label": "Presentation",
+         "type": "sel",
+         "extra": "Cephalic,Breech,Transverse,Not yet"
+        },
+        {
+         "label": "Fetal heart rate",
+         "type": "num",
+         "extra": "bpm"
+        },
+        {
+         "label": "Fetal movements",
+         "type": "sel",
+         "extra": "Present,Reduced,Absent"
+        },
+        {
+         "label": "Oedema",
+         "type": "sel",
+         "extra": "None,Feet,Generalised"
+        }
+       ]
+      },
+      {
+       "title": "Tests",
+       "note": "",
+       "fields": [
+        {
+         "label": "Haemoglobin",
+         "type": "num",
+         "extra": "g/dL"
+        },
+        {
+         "label": "Syphilis",
+         "type": "sel",
+         "extra": "Not done,Reactive,Non-reactive"
+        },
+        {
+         "label": "HIV",
+         "type": "sel",
+         "extra": "Not done,Positive,Negative,Known positive"
+        },
+        {
+         "label": "Hepatitis B",
+         "type": "sel",
+         "extra": "Not done,Positive,Negative"
+        },
+        {
+         "label": "Urine protein",
+         "type": "sel",
+         "extra": "Nil,Trace,+,++,+++"
+        },
+        {
+         "label": "Blood group & Rh",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Preventive care",
+       "note": "",
+       "fields": [
+        {
+         "label": "Given today",
+         "type": "chk",
+         "extra": "IPTp-SP,Td vaccine,Iron + folic acid,Deworming,Insecticide-treated net"
+        },
+        {
+         "label": "IPTp-SP doses to date",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Danger signs counselled",
+         "type": "sel",
+         "extra": "Yes,No"
+        },
+        {
+         "label": "Birth preparedness plan",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mat-labour",
+     "name": "Labour & delivery",
+     "own": false,
+     "standards": [
+      "WHO Labour Care Guide / partograph",
+      "AMTSL",
+      "Essential newborn care"
+     ],
+     "sections": [
+      {
+       "title": "Admission",
+       "note": "",
+       "fields": [
+        {
+         "label": "Time of admission",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Membranes",
+         "type": "sel",
+         "extra": "Intact,Ruptured"
+        },
+        {
+         "label": "Time membranes ruptured",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Liquor",
+         "type": "sel",
+         "extra": "Clear,Meconium-stained,Blood-stained,Absent"
+        }
+       ]
+      },
+      {
+       "title": "Labour monitoring",
+       "note": "",
+       "fields": [
+        {
+         "label": "Cervical dilatation",
+         "type": "num",
+         "extra": "cm"
+        },
+        {
+         "label": "Descent (fifths palpable)",
+         "type": "sel",
+         "extra": "5/5,4/5,3/5,2/5,1/5,0/5"
+        },
+        {
+         "label": "Contractions per 10 min",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Contraction length",
+         "type": "num",
+         "extra": "sec"
+        },
+        {
+         "label": "Fetal heart rate",
+         "type": "num",
+         "extra": "bpm"
+        },
+        {
+         "label": "Moulding",
+         "type": "sel",
+         "extra": "0,+,++,+++"
+        },
+        {
+         "label": "Oxytocin running",
+         "type": "sel",
+         "extra": "No,Yes"
+        }
+       ]
+      },
+      {
+       "title": "Delivery",
+       "note": "",
+       "fields": [
+        {
+         "label": "Mode",
+         "type": "sel",
+         "extra": "Spontaneous vaginal,Assisted vaginal,Caesarean section,Vaginal breech"
+        },
+        {
+         "label": "AMTSL – oxytocin within 1 min",
+         "type": "sel",
+         "extra": "Yes,No"
+        },
+        {
+         "label": "Placenta complete",
+         "type": "sel",
+         "extra": "Yes,No"
+        },
+        {
+         "label": "Estimated blood loss",
+         "type": "num",
+         "extra": "mL"
+        },
+        {
+         "label": "Perineum",
+         "type": "sel",
+         "extra": "Intact,1st degree,2nd degree,3rd / 4th degree,Episiotomy"
+        }
+       ]
+      },
+      {
+       "title": "Baby at birth",
+       "note": "",
+       "fields": [
+        {
+         "label": "Outcome",
+         "type": "sel",
+         "extra": "Live birth,Fresh stillbirth,Macerated stillbirth"
+        },
+        {
+         "label": "APGAR 1 min",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "APGAR 5 min",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Birth weight",
+         "type": "num",
+         "extra": "g"
+        },
+        {
+         "label": "Sex",
+         "type": "sel",
+         "extra": "Female,Male"
+        },
+        {
+         "label": "Resuscitation needed",
+         "type": "sel",
+         "extra": "No,Yes"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "mat-pnc",
+     "name": "Postnatal care",
+     "own": false,
+     "standards": [
+      "Zambia PNC schedule (48 h, 6 days, 6 weeks)",
+      "WHO postnatal care recommendations"
+     ],
+     "sections": [
+      {
+       "title": "Visit",
+       "note": "",
+       "fields": [
+        {
+         "label": "Visit",
+         "type": "sel",
+         "extra": "Within 48 hours,3–7 days,6 weeks"
+        },
+        {
+         "label": "Days since delivery",
+         "type": "num",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Mother",
+       "note": "",
+       "fields": [
+        {
+         "label": "Uterus",
+         "type": "sel",
+         "extra": "Well contracted,Soft / boggy,Tender"
+        },
+        {
+         "label": "Lochia",
+         "type": "sel",
+         "extra": "Normal,Heavy,Offensive"
+        },
+        {
+         "label": "Perineum / wound",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Breastfeeding",
+         "type": "sel",
+         "extra": "Exclusive,Mixed,Not breastfeeding"
+        },
+        {
+         "label": "Mood screen (EPDS score)",
+         "type": "num",
+         "extra": "/30"
+        },
+        {
+         "label": "Family planning method chosen",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Baby",
+       "note": "",
+       "fields": [
+        {
+         "label": "Weight",
+         "type": "num",
+         "extra": "g"
+        },
+        {
+         "label": "Cord",
+         "type": "sel",
+         "extra": "Clean & dry,Red / discharge"
+        },
+        {
+         "label": "Jaundice",
+         "type": "sel",
+         "extra": "None,Mild,Severe"
+        },
+        {
+         "label": "Feeding well",
+         "type": "sel",
+         "extra": "Yes,No"
+        },
+        {
+         "label": "Danger signs",
+         "type": "chk",
+         "extra": "Not feeding,Convulsions,Fast breathing,Fever,Hypothermia,Lethargy"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Neonatal care",
+   "forms": [
+    {
+     "id": "neo",
+     "name": "Newborn / young infant (0–2 months)",
+     "own": false,
+     "standards": [
+      "Essential Newborn Care",
+      "IMNCI – sick young infant",
+      "Kangaroo Mother Care"
+     ],
+     "sections": [
+      {
+       "title": "Birth details",
+       "note": "",
+       "fields": [
+        {
+         "label": "Gestational age at birth",
+         "type": "num",
+         "extra": "weeks"
+        },
+        {
+         "label": "Birth weight",
+         "type": "num",
+         "extra": "g"
+        },
+        {
+         "label": "Current weight",
+         "type": "num",
+         "extra": "g"
+        },
+        {
+         "label": "Place of birth",
+         "type": "sel",
+         "extra": "Facility,Home,In transit"
+        }
+       ]
+      },
+      {
+       "title": "Possible serious bacterial infection",
+       "note": "",
+       "fields": [
+        {
+         "label": "Signs",
+         "type": "chk",
+         "extra": "Not feeding well,Convulsions,Fast breathing (60+/min),Severe chest indrawing,Temp 37.5 °C or more,Temp below 35.5 °C,Moves only when stimulated"
+        }
+       ]
+      },
+      {
+       "title": "Jaundice & local infection",
+       "note": "",
+       "fields": [
+        {
+         "label": "Jaundice",
+         "type": "sel",
+         "extra": "None,Face only,Palms & soles"
+        },
+        {
+         "label": "Umbilicus",
+         "type": "sel",
+         "extra": "Normal,Red,Pus draining"
+        },
+        {
+         "label": "Skin pustules",
+         "type": "sel",
+         "extra": "None,Few,Many"
+        }
+       ]
+      },
+      {
+       "title": "Care given",
+       "note": "",
+       "fields": [
+        {
+         "label": "Given",
+         "type": "chk",
+         "extra": "Vitamin K,Tetracycline eye ointment,Chlorhexidine cord care,BCG,OPV 0,KMC started"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Child health (Under-5)",
+   "forms": [
+    {
+     "id": "u5",
+     "name": "Growth monitoring & immunisation",
+     "own": false,
+     "standards": [
+      "Zambia Under-Five card",
+      "WHO Child Growth Standards",
+      "Zambia EPI schedule"
+     ],
+     "sections": [
+      {
+       "title": "Growth",
+       "note": "",
+       "fields": [
+        {
+         "label": "Length / height",
+         "type": "num",
+         "extra": "cm"
+        },
+        {
+         "label": "MUAC",
+         "type": "num",
+         "extra": "mm"
+        },
+        {
+         "label": "Weight-for-age",
+         "type": "sel",
+         "extra": "Normal,Moderately underweight,Severely underweight"
+        },
+        {
+         "label": "Growth trend",
+         "type": "sel",
+         "extra": "Gaining,Flat,Losing"
+        }
+       ]
+      },
+      {
+       "title": "Immunisation schedule",
+       "note": "Zambia EPI schedule matched to the child’s age; missed doses are flagged",
+       "fields": [
+        {
+         "label": "Immunisation schedule",
+         "type": "imm",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Supplements & development",
+       "note": "",
+       "fields": [
+        {
+         "label": "Given",
+         "type": "chk",
+         "extra": "Vitamin A,Deworming"
+        },
+        {
+         "label": "Developmental milestones",
+         "type": "sel",
+         "extra": "Age-appropriate,Delayed – refer"
+        },
+        {
+         "label": "Next visit",
+         "type": "date",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Nutrition",
+   "forms": [
+    {
+     "id": "nut",
+     "name": "Acute malnutrition (IMAM)",
+     "own": false,
+     "standards": [
+      "Zambia IMAM guidelines",
+      "WHO Child Growth Standards"
+     ],
+     "sections": [
+      {
+       "title": "Anthropometry",
+       "note": "",
+       "fields": [
+        {
+         "label": "MUAC",
+         "type": "num",
+         "extra": "mm"
+        },
+        {
+         "label": "Height / length",
+         "type": "num",
+         "extra": "cm"
+        },
+        {
+         "label": "Weight-for-height z-score",
+         "type": "sel",
+         "extra": "−2 or above,−3 to −2,Below −3"
+        },
+        {
+         "label": "Bilateral pitting oedema",
+         "type": "sel",
+         "extra": "None,+,++,+++"
+        }
+       ]
+      },
+      {
+       "title": "Complications & appetite",
+       "note": "",
+       "fields": [
+        {
+         "label": "Medical complications",
+         "type": "chk",
+         "extra": "Anorexia,Hypothermia,High fever,Severe dehydration,Lethargy,Severe anaemia,Pneumonia"
+        },
+        {
+         "label": "RUTF appetite test",
+         "type": "sel",
+         "extra": "Pass,Fail"
+        }
+       ]
+      },
+      {
+       "title": "Classification & programme",
+       "note": "",
+       "fields": [
+        {
+         "label": "Classification",
+         "type": "sel",
+         "extra": "SAM with complications,SAM without complications,MAM,Normal"
+        },
+        {
+         "label": "Admitted to",
+         "type": "sel",
+         "extra": "Stabilisation centre,OTP (outpatient),Supplementary feeding,Not admitted"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Family planning",
+   "forms": [
+    {
+     "id": "fp",
+     "name": "Contraceptive counselling",
+     "own": false,
+     "standards": [
+      "WHO Medical Eligibility Criteria",
+      "Zambia family planning guidelines"
+     ],
+     "sections": [
+      {
+       "title": "Client",
+       "note": "",
+       "fields": [
+        {
+         "label": "Client type",
+         "type": "sel",
+         "extra": "New,Continuing,Restart"
+        },
+        {
+         "label": "Pregnancy reasonably excluded",
+         "type": "sel",
+         "extra": "Yes,No"
+        },
+        {
+         "label": "Breastfeeding",
+         "type": "sel",
+         "extra": "No,Yes"
+        },
+        {
+         "label": "Conditions (MEC)",
+         "type": "chk",
+         "extra": "Hypertension,Migraine with aura,Smoker 35+,Liver disease,DVT history,Breast cancer,None"
+        }
+       ]
+      },
+      {
+       "title": "Method",
+       "note": "",
+       "fields": [
+        {
+         "label": "Method provided",
+         "type": "sel",
+         "extra": "Combined pill,Progestin-only pill,Injectable,Implant,Copper IUD,Condoms,Tubal ligation,Vasectomy,Emergency contraception"
+        },
+        {
+         "label": "Side effects counselled",
+         "type": "sel",
+         "extra": "Yes,No"
+        },
+        {
+         "label": "Return date",
+         "type": "date",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "HIV / ART",
+   "forms": [
+    {
+     "id": "hiv",
+     "name": "ART clinic visit",
+     "own": false,
+     "standards": [
+      "Zambia Consolidated HIV Guidelines (2023)",
+      "WHO clinical staging"
+     ],
+     "sections": [
+      {
+       "title": "Status & stage",
+       "note": "",
+       "fields": [
+        {
+         "label": "Visit type",
+         "type": "sel",
+         "extra": "New on ART,Follow-up,Re-engaged"
+        },
+        {
+         "label": "WHO clinical stage",
+         "type": "sel",
+         "extra": "1,2,3,4"
+        },
+        {
+         "label": "CD4 count",
+         "type": "num",
+         "extra": "cells/µL"
+        },
+        {
+         "label": "Last viral load",
+         "type": "num",
+         "extra": "copies/mL"
+        },
+        {
+         "label": "Viral load date",
+         "type": "date",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "TB & advanced disease screen",
+       "note": "",
+       "fields": [
+        {
+         "label": "TB symptom screen",
+         "type": "chk",
+         "extra": "Cough,Fever,Weight loss,Night sweats,None"
+        },
+        {
+         "label": "TB preventive therapy",
+         "type": "sel",
+         "extra": "Not started,On TPT,Completed,Not eligible"
+        },
+        {
+         "label": "CrAg (if CD4 under 200)",
+         "type": "sel",
+         "extra": "Not done,Positive,Negative"
+        }
+       ]
+      },
+      {
+       "title": "Treatment",
+       "note": "",
+       "fields": [
+        {
+         "label": "Current regimen",
+         "type": "sel",
+         "extra": "TDF/3TC/DTG (TLD),TAF/FTC/DTG,ABC/3TC/DTG,Other"
+        },
+        {
+         "label": "Doses missed (last 30 days)",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Side effects",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Service model",
+         "type": "sel",
+         "extra": "Facility,Fast track,Community ART group,Multi-month dispensing"
+        },
+        {
+         "label": "Index testing offered",
+         "type": "sel",
+         "extra": "Yes,No"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Tuberculosis",
+   "forms": [
+    {
+     "id": "tb",
+     "name": "TB diagnosis & treatment",
+     "own": false,
+     "standards": [
+      "Zambia National TB guidelines",
+      "WHO consolidated TB guidelines"
+     ],
+     "sections": [
+      {
+       "title": "Screening & diagnosis",
+       "note": "",
+       "fields": [
+        {
+         "label": "Symptoms",
+         "type": "chk",
+         "extra": "Cough 2+ weeks,Fever,Night sweats,Weight loss,Coughing blood"
+        },
+        {
+         "label": "GeneXpert / Truenat",
+         "type": "sel",
+         "extra": "Not done,Not detected,Detected – RIF sensitive,Detected – RIF resistant"
+        },
+        {
+         "label": "Chest X-ray",
+         "type": "sel",
+         "extra": "Not done,Suggestive,Not suggestive"
+        },
+        {
+         "label": "HIV status",
+         "type": "sel",
+         "extra": "Unknown,Negative,Positive"
+        }
+       ]
+      },
+      {
+       "title": "Treatment",
+       "note": "",
+       "fields": [
+        {
+         "label": "Patient type",
+         "type": "sel",
+         "extra": "New,Relapse,After failure,Return after loss to follow-up"
+        },
+        {
+         "label": "Site",
+         "type": "sel",
+         "extra": "Pulmonary,Extrapulmonary"
+        },
+        {
+         "label": "Phase",
+         "type": "sel",
+         "extra": "Intensive,Continuation"
+        },
+        {
+         "label": "Treatment supporter / DOT",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Household contacts screened",
+         "type": "num",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Chronic conditions (NCDs)",
+   "forms": [
+    {
+     "id": "ncd",
+     "name": "Hypertension & diabetes",
+     "own": false,
+     "standards": [
+      "WHO PEN protocols",
+      "WHO HEARTS",
+      "Zambia STG 2020"
+     ],
+     "sections": [
+      {
+       "title": "Measurements",
+       "note": "",
+       "fields": [
+        {
+         "label": "Repeat blood pressure",
+         "type": "txt",
+         "extra": "mmHg"
+        },
+        {
+         "label": "Fasting / random glucose",
+         "type": "num",
+         "extra": "mmol/L"
+        },
+        {
+         "label": "HbA1c",
+         "type": "num",
+         "extra": "%"
+        },
+        {
+         "label": "BMI",
+         "type": "num",
+         "extra": "kg/m²"
+        },
+        {
+         "label": "Waist circumference",
+         "type": "num",
+         "extra": "cm"
+        }
+       ]
+      },
+      {
+       "title": "Risk & complications",
+       "note": "",
+       "fields": [
+        {
+         "label": "Risk factors",
+         "type": "chk",
+         "extra": "Smoking,Harmful alcohol,Physical inactivity,Family history"
+        },
+        {
+         "label": "CVD risk (WHO chart)",
+         "type": "sel",
+         "extra": "Under 10%,10–20%,20–30%,30% or more"
+        },
+        {
+         "label": "Foot exam",
+         "type": "sel",
+         "extra": "Normal,Neuropathy,Ulcer"
+        },
+        {
+         "label": "Complications",
+         "type": "chk",
+         "extra": "Chest pain,Breathlessness,Visual change,Swelling,Reduced urine"
+        }
+       ]
+      },
+      {
+       "title": "Lifestyle",
+       "note": "",
+       "fields": [
+        {
+         "label": "Counselled on",
+         "type": "chk",
+         "extra": "Diet & salt,Exercise,Stop smoking,Reduce alcohol"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Mental health",
+   "forms": [
+    {
+     "id": "mh",
+     "name": "Mental health assessment",
+     "own": false,
+     "standards": [
+      "WHO mhGAP Intervention Guide",
+      "Zambia Mental Health Act 2019"
+     ],
+     "sections": [
+      {
+       "title": "Presentation",
+       "note": "",
+       "fields": [
+        {
+         "label": "Main concern",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Priority conditions screened",
+         "type": "chk",
+         "extra": "Depression,Psychosis,Bipolar disorder,Epilepsy,Child & adolescent disorders,Dementia,Substance use,Self-harm / suicide"
+        }
+       ]
+      },
+      {
+       "title": "Screening tools",
+       "note": "",
+       "fields": [
+        {
+         "label": "PHQ-9",
+         "type": "num",
+         "extra": "/27"
+        },
+        {
+         "label": "GAD-7",
+         "type": "num",
+         "extra": "/21"
+        },
+        {
+         "label": "AUDIT",
+         "type": "num",
+         "extra": "/40"
+        },
+        {
+         "label": "Self-harm risk",
+         "type": "sel",
+         "extra": "No current risk,Thoughts – no plan,Plan or recent act – urgent"
+        }
+       ]
+      },
+      {
+       "title": "Mental state examination",
+       "note": "",
+       "fields": [
+        {
+         "label": "Appearance & behaviour",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Speech",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Mood & affect",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Thought content",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Perception",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Cognition & insight",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Physio",
+   "forms": [
+    {
+     "id": "physio",
+     "name": "Physiotherapy assessment",
+     "own": false,
+     "standards": [
+      "HPCZ scope of practice",
+      "SOAP notes",
+      "Oxford scale · Barthel index"
+     ],
+     "sections": [
+      {
+       "title": "Subjective",
+       "note": "",
+       "fields": [
+        {
+         "label": "Referral reason / diagnosis",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Main complaint",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Pain score (NRS)",
+         "type": "num",
+         "extra": "/10"
+        },
+        {
+         "label": "Aggravating / easing factors",
+         "type": "area",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Objective",
+       "note": "",
+       "fields": [
+        {
+         "label": "Posture & gait",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Special tests",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Range of motion",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Muscle strength (Oxford 0–5)",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Function (Barthel index)",
+         "type": "num",
+         "extra": "/100"
+        }
+       ]
+      },
+      {
+       "title": "Plan",
+       "note": "",
+       "fields": [
+        {
+         "label": "Goals (SMART)",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Treatment given",
+         "type": "chk",
+         "extra": "Exercise therapy,Manual therapy,Electrotherapy,Gait training,Chest physio,Education"
+        },
+        {
+         "label": "Sessions planned",
+         "type": "num",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Oral health / Dental",
+   "forms": [
+    {
+     "id": "dental",
+     "name": "Dental examination",
+     "own": false,
+     "standards": [
+      "FDI tooth notation",
+      "WHO oral health survey (DMFT)"
+     ],
+     "sections": [
+      {
+       "title": "Complaint",
+       "note": "",
+       "fields": [
+        {
+         "label": "Chief complaint",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Pain",
+         "type": "sel",
+         "extra": "None,Mild,Moderate,Severe"
+        }
+       ]
+      },
+      {
+       "title": "Examination",
+       "note": "",
+       "fields": [
+        {
+         "label": "Teeth involved (FDI)",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Decayed (D)",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Missing (M)",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Filled (F)",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Gums / periodontal",
+         "type": "sel",
+         "extra": "Healthy,Bleeding,Calculus,Pocketing"
+        },
+        {
+         "label": "Soft tissue lesions",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Treatment",
+       "note": "",
+       "fields": [
+        {
+         "label": "Procedure",
+         "type": "chk",
+         "extra": "Extraction,Filling,Scaling & polishing,Drainage,Referral"
+        },
+        {
+         "label": "Teeth treated (FDI)",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Eye health",
+   "forms": [
+    {
+     "id": "eye",
+     "name": "Eye examination",
+     "own": false,
+     "standards": [
+      "WHO visual impairment categories",
+      "WHO simplified trachoma grading"
+     ],
+     "sections": [
+      {
+       "title": "Visual acuity",
+       "note": "",
+       "fields": [
+        {
+         "label": "Right eye (Snellen / tumbling E)",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Left eye",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Pinhole improves",
+         "type": "sel",
+         "extra": "Yes,No"
+        },
+        {
+         "label": "Near vision",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Examination",
+       "note": "",
+       "fields": [
+        {
+         "label": "Complaint",
+         "type": "chk",
+         "extra": "Red eye,Painful eye,Reduced vision,Discharge,Itching,Injury"
+        },
+        {
+         "label": "Lids & conjunctiva",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Cornea",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Lens (cataract)",
+         "type": "sel",
+         "extra": "Clear,Early,Mature"
+        },
+        {
+         "label": "Trachoma signs",
+         "type": "chk",
+         "extra": "TF,TI,TS,TT,CO"
+        },
+        {
+         "label": "Intraocular pressure",
+         "type": "num",
+         "extra": "mmHg"
+        },
+        {
+         "label": "Fundus",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Surgery",
+   "forms": [
+    {
+     "id": "surg-preop",
+     "name": "Pre-operative assessment",
+     "own": false,
+     "standards": [
+      "ASA physical status",
+      "WHO Surgical Safety Checklist"
+     ],
+     "sections": [
+      {
+       "title": "Assessment",
+       "note": "",
+       "fields": [
+        {
+         "label": "Planned procedure",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "ASA class",
+         "type": "sel",
+         "extra": "I,II,III,IV,V,E"
+        },
+        {
+         "label": "Airway (Mallampati)",
+         "type": "sel",
+         "extra": "I,II,III,IV"
+        },
+        {
+         "label": "Fasting since",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Haemoglobin",
+         "type": "num",
+         "extra": "g/dL"
+        },
+        {
+         "label": "Blood grouped & cross-matched",
+         "type": "sel",
+         "extra": "Yes,No"
+        }
+       ]
+      },
+      {
+       "title": "Sign in (before anaesthesia)",
+       "note": "",
+       "fields": [
+        {
+         "label": "Confirmed",
+         "type": "chk",
+         "extra": "Identity,Site marked,Consent signed,Anaesthesia check,Pulse oximeter on,Allergies known,Difficult airway risk,Blood loss risk"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "surg-minor",
+     "name": "Minor procedures & wound care",
+     "own": false,
+     "standards": [
+      "Zambia STG 2020",
+      "Infection prevention & control"
+     ],
+     "sections": [
+      {
+       "title": "Wound",
+       "note": "",
+       "fields": [
+        {
+         "label": "Site",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Type",
+         "type": "sel",
+         "extra": "Laceration,Abscess,Burn,Ulcer,Post-op wound"
+        },
+        {
+         "label": "Size",
+         "type": "txt",
+         "extra": "cm"
+        },
+        {
+         "label": "Signs of infection",
+         "type": "chk",
+         "extra": "Redness,Swelling,Pus,Odour,Fever"
+        }
+       ]
+      },
+      {
+       "title": "Procedure",
+       "note": "",
+       "fields": [
+        {
+         "label": "Done",
+         "type": "chk",
+         "extra": "Cleaning,Suturing,Incision & drainage,Debridement,Dressing"
+        },
+        {
+         "label": "Tetanus (Td)",
+         "type": "sel",
+         "extra": "Given,Up to date,Not given"
+        },
+        {
+         "label": "Review date",
+         "type": "date",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Cervical cancer screening",
+   "forms": [
+    {
+     "id": "ccs",
+     "name": "Screen & treat",
+     "own": false,
+     "standards": [
+      "Zambia Cervical Cancer Prevention Programme",
+      "WHO screen-and-treat (VIA / HPV)"
+     ],
+     "sections": [
+      {
+       "title": "Screening",
+       "note": "",
+       "fields": [
+        {
+         "label": "Screening type",
+         "type": "sel",
+         "extra": "First time,Rescreen,Post-treatment follow-up"
+        },
+        {
+         "label": "HIV status",
+         "type": "sel",
+         "extra": "Unknown,Negative,Positive"
+        },
+        {
+         "label": "HPV test",
+         "type": "sel",
+         "extra": "Not done,Positive,Negative"
+        },
+        {
+         "label": "VIA result",
+         "type": "sel",
+         "extra": "Negative,Positive – eligible for ablation,Positive – not eligible,Suspected cancer"
+        }
+       ]
+      },
+      {
+       "title": "Treatment",
+       "note": "",
+       "fields": [
+        {
+         "label": "Treatment",
+         "type": "sel",
+         "extra": "None,Thermal ablation,Cryotherapy,LEEP,Referred"
+        },
+        {
+         "label": "Same-day treatment",
+         "type": "sel",
+         "extra": "Yes,No"
+        },
+        {
+         "label": "Next screening",
+         "type": "date",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "STI / sexual health",
+   "forms": [
+    {
+     "id": "sti",
+     "name": "STI syndromic management",
+     "own": false,
+     "standards": [
+      "Zambia STG 2020 – STI syndromic approach"
+     ],
+     "sections": [
+      {
+       "title": "Syndrome",
+       "note": "",
+       "fields": [
+        {
+         "label": "Syndrome",
+         "type": "chk",
+         "extra": "Urethral discharge,Vaginal discharge,Genital ulcer,Lower abdominal pain,Scrotal swelling,Inguinal bubo,Neonatal conjunctivitis"
+        },
+        {
+         "label": "Duration",
+         "type": "num",
+         "extra": "days"
+        }
+       ]
+      },
+      {
+       "title": "Tests & partner care",
+       "note": "",
+       "fields": [
+        {
+         "label": "Syphilis (RPR / rapid)",
+         "type": "sel",
+         "extra": "Not done,Reactive,Non-reactive"
+        },
+        {
+         "label": "HIV test",
+         "type": "sel",
+         "extra": "Not done,Positive,Negative"
+        },
+        {
+         "label": "Partner notification slips",
+         "type": "num",
+         "extra": ""
+        },
+        {
+         "label": "Condoms provided",
+         "type": "sel",
+         "extra": "Yes,No"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Laboratory",
+   "forms": [
+    {
+     "id": "lab-req",
+     "name": "Requests",
+     "own": true,
+     "standards": [
+      "Laboratory Request Form"
+     ],
+     "sections": [
+      {
+       "title": "Request details",
+       "note": "",
+       "fields": [
+        {
+         "label": "Priority",
+         "type": "sel",
+         "extra": "Routine,Urgent"
+        },
+        {
+         "label": "Specimen",
+         "type": "chk",
+         "extra": "Blood,Urine,Stool,Sputum,CSF,Swab,Other"
+        },
+        {
+         "label": "Specimen collection date",
+         "type": "date",
+         "extra": ""
+        },
+        {
+         "label": "Specimen collection time",
+         "type": "time",
+         "extra": ""
+        },
+        {
+         "label": "Relevant clinical history / details",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Drug history",
+         "type": "area",
+         "extra": ""
+        },
+        {
+         "label": "Requested by",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Requester’s phone",
+         "type": "txt",
+         "extra": ""
+        },
+        {
+         "label": "Prescriber’s no.",
+         "type": "txt",
+         "extra": ""
+        }
+       ]
+      },
+      {
+       "title": "Tests requested",
+       "note": "Tick each test. Grouped tests (FBC, urinalysis, profiles) include all their component tests.",
+       "fields": [
+        {
+         "label": "Tests requested",
+         "type": "lab",
+         "extra": ""
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "lab": [
+  {
+   "name": "Haematology",
+   "tests": [
+    {
+     "n": "FBC (full blood count)",
+     "comps": [
+      [
+       "HB",
+       "11.0–18.0",
+       "g/dL"
+      ],
+      [
+       "RBC",
+       "4.5–6.5",
+       "×10¹²/L"
+      ],
+      [
+       "HCT",
+       "35–54",
+       "%"
+      ],
+      [
+       "MCV",
+       "80–94",
+       "fL"
+      ],
+      [
+       "MCH",
+       "27–31",
+       "pg"
+      ],
+      [
+       "MCHC",
+       "31–35",
+       "g/dL"
+      ],
+      [
+       "Platelets",
+       "150–380",
+       "×10⁹/L"
+      ],
+      [
+       "RDW-CV",
+       "11.6–14.4",
+       "%"
+      ],
+      [
+       "RDW-SD",
+       "35.1–43.9",
+       "fL"
+      ],
+      [
+       "WBC count",
+       "4–11",
+       "×10⁹/L"
+      ],
+      [
+       "Neutrophils",
+       "34.0–67.9",
+       "%"
+      ],
+      [
+       "Lymphocytes",
+       "15–45",
+       "%"
+      ],
+      [
+       "Monocytes",
+       "2–10",
+       "%"
+      ],
+      [
+       "Granulocytes",
+       "50–70",
+       "%"
+      ],
+      [
+       "Reticulocytes",
+       "0.2–2.0",
+       "%"
+      ]
+     ]
+    },
+    {
+     "n": "HGB"
+    },
+    {
+     "n": "Peripheral blood smear"
+    },
+    {
+     "n": "Reticulocyte count"
+    },
+    {
+     "n": "ESR"
+    },
+    {
+     "n": "Sickling test"
+    },
+    {
+     "n": "CD4 count"
+    },
+    {
+     "n": "Direct Coombs test"
+    },
+    {
+     "n": "Indirect Coombs test"
+    },
+    {
+     "n": "Hb electrophoresis",
+     "comps": [
+      [
+       "S",
+       "",
+       "%"
+      ],
+      [
+       "F",
+       "",
+       "%"
+      ],
+      [
+       "A",
+       "",
+       "%"
+      ],
+      [
+       "A2 C E",
+       "",
+       "%"
+      ],
+      [
+       "Interpretation",
+       "",
+       ""
+      ]
+     ]
+    },
+    {
+     "n": "Prothrombin time"
+    },
+    {
+     "n": "APTT"
+    }
+   ]
+  },
+  {
+   "name": "BTS (blood transfusion)",
+   "tests": [
+    {
+     "n": "Cross match"
+    },
+    {
+     "n": "ABO blood grouping / Rh",
+     "comps": [
+      [
+       "Blood group",
+       "",
+       ""
+      ],
+      [
+       "Rh",
+       "",
+       ""
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Parasitology",
+   "tests": [
+    {
+     "n": "Malaria blood slide"
+    },
+    {
+     "n": "Other blood parasites"
+    },
+    {
+     "n": "Urinalysis",
+     "comps": [
+      [
+       "Colour",
+       "Yellow",
+       ""
+      ],
+      [
+       "Turbidity",
+       "Clear",
+       ""
+      ],
+      [
+       "LEU",
+       "NEG",
+       ""
+      ],
+      [
+       "NIT",
+       "NEG",
+       ""
+      ],
+      [
+       "URO",
+       "NORM",
+       ""
+      ],
+      [
+       "pH",
+       "5.0–6.5",
+       ""
+      ],
+      [
+       "PRO",
+       "NEG",
+       ""
+      ],
+      [
+       "BLO",
+       "NEG",
+       ""
+      ],
+      [
+       "S.G",
+       "1.005",
+       ""
+      ],
+      [
+       "KET",
+       "NEG",
+       ""
+      ],
+      [
+       "BIL",
+       "NEG",
+       ""
+      ],
+      [
+       "GLU",
+       "NEG",
+       ""
+      ]
+     ]
+    },
+    {
+     "n": "Urine microscopy",
+     "comps": [
+      [
+       "Pus cells",
+       "0–2",
+       "/hpf"
+      ],
+      [
+       "RBCs",
+       "0–2",
+       "/hpf"
+      ],
+      [
+       "EP",
+       "0–2",
+       "/hpf"
+      ],
+      [
+       "Yeast",
+       "NIL",
+       ""
+      ],
+      [
+       "Ova",
+       "NIL",
+       ""
+      ],
+      [
+       "T.V",
+       "NIL",
+       ""
+      ],
+      [
+       "Bacteria",
+       "NIL–few",
+       ""
+      ],
+      [
+       "Crystals",
+       "NIL",
+       ""
+      ],
+      [
+       "Casts",
+       "NIL",
+       ""
+      ]
+     ]
+    },
+    {
+     "n": "Stool microscopy",
+     "comps": [
+      [
+       "Consistence",
+       "Formed",
+       ""
+      ],
+      [
+       "Colour",
+       "Greenish-brown",
+       ""
+      ],
+      [
+       "Blood / mucus / pus",
+       "NIL",
+       ""
+      ],
+      [
+       "Worms",
+       "NIL",
+       ""
+      ],
+      [
+       "Pus cells",
+       "0–2",
+       "/hpf"
+      ],
+      [
+       "RBCs",
+       "0–2",
+       "/hpf"
+      ],
+      [
+       "Trophozoites",
+       "NIL",
+       ""
+      ],
+      [
+       "Ova",
+       "NIL",
+       ""
+      ],
+      [
+       "Cysts",
+       "NIL",
+       ""
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Microbiology",
+   "tests": [
+    {
+     "n": "Gram stain"
+    },
+    {
+     "n": "Wet prep (HVS)",
+     "comps": [
+      [
+       "Pus",
+       "0–2",
+       "/hpf"
+      ],
+      [
+       "RBCs",
+       "NIL",
+       ""
+      ],
+      [
+       "EP",
+       "3–5",
+       "/hpf"
+      ],
+      [
+       "Yeast",
+       "NIL",
+       ""
+      ],
+      [
+       "T.V",
+       "NIL",
+       ""
+      ]
+     ]
+    },
+    {
+     "n": "Microscopy, culture & sensitivity"
+    },
+    {
+     "n": "CSF examination"
+    },
+    {
+     "n": "Semen analysis"
+    },
+    {
+     "n": "TB microscopy"
+    }
+   ]
+  },
+  {
+   "name": "Molecular",
+   "tests": [
+    {
+     "n": "VL (viral load)"
+    },
+    {
+     "n": "EID (early infant diagnosis)"
+    },
+    {
+     "n": "MTB GeneXpert"
+    },
+    {
+     "n": "SARS-CoV-2"
+    },
+    {
+     "n": "HPV"
+    },
+    {
+     "n": "Mpox"
+    }
+   ]
+  },
+  {
+   "name": "Biochemistry",
+   "tests": [
+    {
+     "n": "Renal function test",
+     "comps": [
+      [
+       "Urea",
+       "1.7–8.3",
+       "mmol/L"
+      ],
+      [
+       "Creatinine",
+       "63–120",
+       "µmol/L"
+      ],
+      [
+       "Uric acid",
+       "",
+       ""
+      ]
+     ]
+    },
+    {
+     "n": "Liver function test",
+     "comps": [
+      [
+       "AST",
+       "5–42",
+       "U/L"
+      ],
+      [
+       "ALT",
+       "5–42",
+       "U/L"
+      ],
+      [
+       "ALP",
+       "20–90 (children up to 350)",
+       "U/L"
+      ],
+      [
+       "Albumin",
+       "38–51",
+       "g/L"
+      ],
+      [
+       "Total protein",
+       "60–81",
+       "g/L"
+      ],
+      [
+       "Total bilirubin",
+       "3.0–21",
+       "µmol/L"
+      ],
+      [
+       "Direct bilirubin",
+       "up to 4.0",
+       "µmol/L"
+      ],
+      [
+       "GGT",
+       "",
+       ""
+      ]
+     ]
+    },
+    {
+     "n": "Lipid profile",
+     "comps": [
+      [
+       "Cholesterol",
+       "up to 6.7",
+       "mmol/L"
+      ],
+      [
+       "HDL-C",
+       "",
+       ""
+      ],
+      [
+       "LDL-C",
+       "",
+       ""
+      ],
+      [
+       "Triglycerides",
+       "0.1–2.3",
+       "mmol/L"
+      ]
+     ]
+    },
+    {
+     "n": "Diabetic profile",
+     "comps": [
+      [
+       "RBS",
+       "",
+       "mmol/L"
+      ],
+      [
+       "FBS",
+       "3.5–6.4",
+       "mmol/L"
+      ],
+      [
+       "HbA1c",
+       "≤ 6",
+       "%"
+      ]
+     ]
+    },
+    {
+     "n": "Electrolytes",
+     "comps": [
+      [
+       "Sodium",
+       "134–144",
+       "mmol/L"
+      ],
+      [
+       "Potassium",
+       "3.5–5.5",
+       "mmol/L"
+      ],
+      [
+       "Chloride",
+       "95–107",
+       "mmol/L"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Serology",
+   "tests": [
+    {
+     "n": "RPR"
+    },
+    {
+     "n": "RST (syphilis test)"
+    },
+    {
+     "n": "HCG"
+    },
+    {
+     "n": "HBsAg"
+    },
+    {
+     "n": "HCV"
+    },
+    {
+     "n": "PICT / CICT"
+    },
+    {
+     "n": "SARS-CoV-2 RDT"
+    },
+    {
+     "n": "Occult blood"
+    },
+    {
+     "n": "PSA"
+    },
+    {
+     "n": "CAT / Cr Ag"
+    },
+    {
+     "n": "CRP"
+    },
+    {
+     "n": "Widal test"
+    },
+    {
+     "n": "Chlamydia"
+    },
+    {
+     "n": "Vibrio cholerae RDT"
+    },
+    {
+     "n": "Gonorrhoea"
+    },
+    {
+     "n": "H. pylori antigen"
+    },
+    {
+     "n": "H. pylori antibody"
+    },
+    {
+     "n": "Malaria RDT"
+    },
+    {
+     "n": "Rheumatoid factor"
+    }
+   ]
+  },
+  {
+   "name": "Histopathology & others",
+   "tests": [
+    {
+     "n": "Histopathology",
+     "text": true,
+     "hint": "Anatomical site and nature of specimen"
+    },
+    {
+     "n": "Other test",
+     "text": true,
+     "hint": "Specify the test"
+    }
+   ]
+  }
+ ],
+ "immunisation": [
+  {
+   "age": "At birth",
+   "due": 0,
+   "vax": [
+    {
+     "id": "bcg",
+     "n": "BCG",
+     "due": 0
+    },
+    {
+     "id": "opv0",
+     "n": "OPV 0",
+     "due": 0,
+     "max": 14,
+     "lateNote": "OPV 0 is only given in the first 2 weeks. Give OPV 4 at 9 months instead."
+    }
+   ]
+  },
+  {
+   "age": "6 weeks",
+   "due": 42,
+   "vax": [
+    {
+     "id": "opv1",
+     "n": "OPV 1",
+     "due": 42
+    },
+    {
+     "id": "penta1",
+     "n": "DPT-HepB-Hib 1",
+     "due": 42
+    },
+    {
+     "id": "pcv1",
+     "n": "PCV 1",
+     "due": 42
+    },
+    {
+     "id": "rota1",
+     "n": "Rotavirus 1",
+     "due": 42,
+     "max": 730,
+     "lateNote": "Rotavirus vaccine is not given after 2 years."
+    }
+   ]
+  },
+  {
+   "age": "10 weeks",
+   "due": 70,
+   "vax": [
+    {
+     "id": "opv2",
+     "n": "OPV 2",
+     "due": 70
+    },
+    {
+     "id": "penta2",
+     "n": "DPT-HepB-Hib 2",
+     "due": 70
+    },
+    {
+     "id": "pcv2",
+     "n": "PCV 2",
+     "due": 70
+    },
+    {
+     "id": "rota2",
+     "n": "Rotavirus 2",
+     "due": 70,
+     "max": 730,
+     "lateNote": "Rotavirus vaccine is not given after 2 years."
+    }
+   ]
+  },
+  {
+   "age": "14 weeks",
+   "due": 98,
+   "vax": [
+    {
+     "id": "opv3",
+     "n": "OPV 3",
+     "due": 98
+    },
+    {
+     "id": "penta3",
+     "n": "DPT-HepB-Hib 3",
+     "due": 98
+    },
+    {
+     "id": "pcv3",
+     "n": "PCV 3",
+     "due": 98
+    },
+    {
+     "id": "ipv",
+     "n": "IPV",
+     "due": 98
+    }
+   ]
+  },
+  {
+   "age": "6 months",
+   "due": 183,
+   "vax": [
+    {
+     "id": "mal1",
+     "n": "Malaria vaccine (R21) 1",
+     "due": 183,
+     "malaria": true
+    }
+   ]
+  },
+  {
+   "age": "7 months",
+   "due": 213,
+   "vax": [
+    {
+     "id": "mal2",
+     "n": "Malaria vaccine (R21) 2",
+     "due": 213,
+     "malaria": true
+    }
+   ]
+  },
+  {
+   "age": "8 months",
+   "due": 243,
+   "vax": [
+    {
+     "id": "mal3",
+     "n": "Malaria vaccine (R21) 3",
+     "due": 243,
+     "malaria": true
+    }
+   ]
+  },
+  {
+   "age": "9 months",
+   "due": 274,
+   "vax": [
+    {
+     "id": "mr1",
+     "n": "Measles-Rubella 1",
+     "due": 274
+    },
+    {
+     "id": "opv4",
+     "n": "OPV 4 (if OPV 0 missed)",
+     "due": 274,
+     "ifMissed": "opv0"
+    }
+   ]
+  },
+  {
+   "age": "18 months",
+   "due": 548,
+   "vax": [
+    {
+     "id": "mr2",
+     "n": "Measles-Rubella 2",
+     "due": 548
+    },
+    {
+     "id": "mal4",
+     "n": "Malaria vaccine (R21) 4",
+     "due": 548,
+     "malaria": true,
+     "grace": 152
+    }
+   ]
+  },
+  {
+   "age": "9 years",
+   "due": 3287,
+   "vax": [
+    {
+     "id": "hpv",
+     "n": "HPV (girls)",
+     "due": 3287,
+     "girls": true
+    }
+   ]
+  }
+ ]
+}

@@ -34,9 +34,25 @@ function cors(req, res, next) {
     next();
 }
 
-// In-memory limiter: at most `max` requests per key in `windowMs`. Good for one server;
-// use a shared store (e.g. Redis) when running several.
+// Rate limiter: at most `max` requests per key in `windowMs`.
+//   RATE_LIMIT_STORE=memory    (default) counts in this process. Right for ONE server.
+//   RATE_LIMIT_STORE=database  counts in PostgreSQL (rate_limit_hits, migration 014), shared by every
+//                              copy of the API. Use this when running several copies behind a load balancer.
+
 function rateLimit({ windowMs, max, key = req => req.ip, message = 'Too many attempts. Please wait a few minutes and try again.' }) {
+    const tooMany = (res, resetMs) => {
+        res.set('Retry-After', String(Math.max(Math.ceil(resetMs / 1000), 1)));
+        throw new HttpError(429, message);
+    };
+    if (config.rateLimitStore === 'database') {
+        const pool = require('../../db/pool');
+        const seconds = Math.max(Math.round(windowMs / 1000), 1);
+        return async (req, res, next) => {
+            const { rows: [r] } = await pool.query('SELECT hits, reset_at FROM rate_limit_hit($1, $2)', [String(key(req)).slice(0, 300), seconds]);
+            if (r.hits > max) tooMany(res, new Date(r.reset_at).getTime() - Date.now());
+            next();
+        };
+    }
     const hits = new Map();
     setInterval(() => {
         const now = Date.now();
@@ -49,10 +65,7 @@ function rateLimit({ windowMs, max, key = req => req.ip, message = 'Too many att
         if (entry.reset < now) { entry.count = 0; entry.reset = now + windowMs; }
         entry.count++;
         hits.set(k, entry);
-        if (entry.count > max) {
-            res.set('Retry-After', String(Math.ceil((entry.reset - now) / 1000)));
-            throw new HttpError(429, message);
-        }
+        if (entry.count > max) tooMany(res, entry.reset - now);
         next();
     };
 }

@@ -32,9 +32,15 @@ const UNIQUE_MESSAGES = {
     consents_one_ongoing: 'You have already given this practitioner ongoing access.',
     consents_one_per_booking: 'Access for this visit has already been given.',
     file_access_requests_one_pending: 'You already have a request waiting for the patient.',
-    encounters_booking_id_key: 'An assessment has already been started for this booking.',
     diagnoses_one_primary: 'This encounter already has a primary diagnosis.',
     districts_nrc_code_key: 'Another district already uses that NRC code.'
+};
+
+// Plain CHECK constraints (not trigger messages) that a user can run into
+const CHECK_MESSAGES = {
+    bookings_visit_in_zambia: 'The visit location must be in Zambia.',
+    bookings_checkin_in_zambia: 'You must be in Zambia to start a visit.',
+    encounters_started_in_zambia: 'You must be in Zambia to start a visit.'
 };
 
 // Translate a PostgreSQL error into an HttpError, or return null if it is not a known kind.
@@ -45,11 +51,19 @@ function fromPg(err) {
         case '23P01': return conflict('That time was just taken by another booking. Please choose another time.');
         case '23503': return badRequest('A linked record does not exist.');
         case '23514': // check_violation, including the rule triggers in 005_rules.sql
+            if (CHECK_MESSAGES[err.constraint]) return conflict(CHECK_MESSAGES[err.constraint]);
+            return conflict(err.message);
         case 'P0001': // RAISE EXCEPTION without a code
             return conflict(err.message);
         case '42501': return forbidden(err.message);
         case '22P02': return badRequest('One of the values is not in the right format.');
         case '22007': case '22008': return badRequest('One of the dates is not valid.');
+        // A missing table, column or function means the code is newer than the database:
+        // a migration has not been applied. Say so plainly instead of "Something went wrong".
+        case '42P01': case '42703': case '42883': {
+            console.error(`Database out of date (${err.code}): ${err.message}. Run "npm run db:migrate" and restart the API.`);
+            return new HttpError(503, 'The database is not up to date. Ask the administrator to run "npm run db:migrate" and restart the API.');
+        }
         default: return null;
     }
 }

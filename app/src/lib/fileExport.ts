@@ -19,6 +19,17 @@ export async function saveFilePdf(f: PatientFile) {
     }
 }
 
+/** Any printable page (a prescription, a dispensing record) as a PDF, then the share sheet. */
+export async function saveHtmlPdf(html: string, fileName: string, dialogTitle = 'Save or send') {
+    const { uri } = await Print.printToFileAsync({ html });
+    const named = new File(Paths.cache, fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`);
+    if (named.exists) named.delete();
+    new File(uri).move(named);
+    if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(named.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle });
+    }
+}
+
 /** Print on a printer the phone can reach. */
 export async function printFile(f: PatientFile) {
     await Print.printAsync({ html: fileHtml(f) });

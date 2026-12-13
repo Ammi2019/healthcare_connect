@@ -16,6 +16,8 @@ function printHtml(html: string) {
 }
 
 export async function saveFilePdf(f: PatientFile) { printHtml(fileHtml(f)); }
+/** Any printable page (a prescription, a dispensing record): the print window, where "Save as PDF" downloads it. */
+export async function saveHtmlPdf(html: string, _fileName?: string, _dialogTitle?: string) { printHtml(html); }
 export async function printFile(f: PatientFile) { printHtml(fileHtml(f)); }
 
 export const SAVE_LABEL = 'Download PDF';

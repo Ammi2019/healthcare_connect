@@ -2,7 +2,7 @@
 // weekly availability and "what do I still need to do?" (readiness).
 const express = require('express');
 const pool = require('../../db/pool');
-const { check, isUuid } = require('../lib/validate');
+const { check, isUuid, inZambia } = require('../lib/validate');
 const { badRequest, notFound, conflict } = require('../lib/errors');
 const { audit, transaction } = require('../lib/audit');
 const { encrypt, decrypt, mask } = require('../lib/crypto');
@@ -22,7 +22,7 @@ const CREDENTIAL_LABELS = {
 /** The signed-in practitioner's profile with cadre name and regulator. 404 if none exists. */
 async function myProfile(userId) {
     const { rows } = await pool.query(
-        `SELECT p.*, c.name AS cadre_name, c.regulator FROM practitioner_profiles p
+        `SELECT p.*, c.name AS cadre_name, c.regulator, c.staff_group, c.can_prescribe, c.can_dispense FROM practitioner_profiles p
          JOIN cadres c ON c.code = p.cadre_code WHERE p.user_id = $1`, [userId]);
     if (!rows.length) throw notFound('No practitioner profile is linked to this account.');
     return rows[0];
@@ -45,7 +45,8 @@ async function readiness(userId) {
     const { rows: creds } = await pool.query(
         `SELECT type, status FROM credentials WHERE practitioner_id = $1 ORDER BY created_at DESC`, [userId]);
     const latest = t => creds.find(c => c.type === t);
-    for (const t of ['practising_licence', 'national_id']) {
+    // Staff without a council (records / front desk) have no practising licence
+    for (const t of r.regulator ? ['practising_licence', 'national_id'] : ['national_id']) {
         const c = latest(t);
         if (!c) steps.push({ step: 'upload_' + t, text: `Upload your ${t === 'national_id' ? 'national ID (NRC)' : CREDENTIAL_LABELS[t].toLowerCase()}.` });
         else if (c.status === 'pending') steps.push({ step: 'review_' + t, text: `${CREDENTIAL_LABELS[t]} is waiting for a verifier.`, waiting: true });
@@ -53,7 +54,7 @@ async function readiness(userId) {
     }
     if (!r.pledge_signed) {
         const { rows: pv } = await pool.query(
-            `SELECT 1 FROM pledge_versions WHERE regulator = $1 AND status = 'active' LIMIT 1`, [r.regulator]);
+            `SELECT 1 FROM pledge_versions WHERE regulator = $1 AND status = 'active' LIMIT 1`, [r.regulator || 'STAFF']);
         steps.push(pv.length
             ? { step: 'sign_pledge', text: 'Read and sign the confidentiality pledge.' }
             : { step: 'pledge_unavailable', text: `The ${r.regulator} pledge is not published on the platform yet, so ${r.regulator} practitioners cannot be approved for now.`, waiting: true });
@@ -95,7 +96,8 @@ router.put('/profile', async (req, res) => {
         practice_address: v.string('practice_address', { max: 300 }),
         latitude: v.number('latitude', { min: -90, max: 90 }),
         longitude: v.number('longitude', { min: -180, max: 180 }),
-        service_radius_km: v.number('service_radius_km', { min: 0.5, max: 200 }),
+        service_radius_km: v.number('service_radius_km', { min: 0.5, max: 100, label: 'Distance for nearby requests' }),
+        notify_nearby: v.bool('notify_nearby'),
         offers_clinic_visits: v.bool('offers_clinic_visits'),
         offers_home_visits: v.bool('offers_home_visits'),
         offers_teleconsult: v.bool('offers_teleconsult'),
@@ -108,6 +110,8 @@ router.put('/profile', async (req, res) => {
     };
     if ((v.has('latitude') || v.has('longitude')) && (fields.latitude === null) !== (fields.longitude === null)) {
         v.fail('latitude', 'Give both latitude and longitude.');
+    } else if (fields.latitude !== null && !inZambia(fields.latitude, fields.longitude)) {
+        v.fail('latitude', 'Your practice location must be in Zambia.');
     }
     v.done();
     const identityChanged = (identity.full_name && identity.full_name !== current.full_name) ||
@@ -123,6 +127,32 @@ router.put('/profile', async (req, res) => {
         [req.user.id, ...keys.map(k => updates[k])]);
     await audit(req, 'practitioner.profile_update', 'practitioner', req.user.id, { fields: keys });
     res.json({ profile: await myProfile(req.user.id) });
+});
+
+// GET /api/practitioner/home  -> everything the staff home / profile screen shows, in one request:
+//   profile, readiness (to-do list), and today's numbers (bookings, my patients, nearby requests,
+//   unread notifications, drafts to finish)
+router.get('/home', async (req, res) => {
+    const { photo_path, photo_pending_path, ...profile } = await myProfile(req.user.id);
+    const { rows: [n] } = await pool.query(
+        `SELECT
+            (SELECT count(*) FROM bookings WHERE practitioner_id = $1 AND status IN ('confirmed', 'in_progress')
+               AND (starts_at AT TIME ZONE 'Africa/Lusaka')::date = (now() AT TIME ZONE 'Africa/Lusaka')::date)::int AS today,
+            (SELECT count(*) FROM bookings WHERE practitioner_id = $1 AND status = 'requested')::int AS waiting_confirmation,
+            (SELECT count(*) FROM care_relationships WHERE staff_id = $1)::int AS my_patients,
+            (SELECT count(*) FROM care_relationships WHERE staff_id = $1 AND last_seen_at > now() - interval '30 days')::int AS seen_30_days,
+            (SELECT count(*) FROM encounters WHERE practitioner_id = $1 AND signed_at IS NULL)::int AS drafts,
+            (SELECT count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL)::int AS unread`, [req.user.id]);
+    const { rows: recent } = await pool.query(
+        `SELECT p.id, p.full_name, p.patient_number, p.sex, date_part('year', age(p.date_of_birth))::int AS age_years, cr.last_seen_at
+         FROM care_relationships cr JOIN patients p ON p.id = cr.patient_id
+         WHERE cr.staff_id = $1 ORDER BY cr.last_seen_at DESC LIMIT 5`, [req.user.id]);
+    res.json({
+        profile: { ...profile, has_photo: !!photo_path, photo_pending: !!photo_pending_path },
+        readiness: await readiness(req.user.id),
+        counts: n,
+        recent_patients: recent
+    });
 });
 
 // GET /api/practitioner/readiness  -> the to-do list described above
@@ -233,7 +263,7 @@ async function currentPledge(regulator) {
 // GET /api/practitioner/pledge  -> the current pledge for my council and whether I have signed it
 router.get('/pledge', async (req, res) => {
     const p = await myProfile(req.user.id);
-    const pledge = await currentPledge(p.regulator);
+    const pledge = await currentPledge(p.regulator || 'STAFF');
     if (!pledge) return res.json({ pledge: null, signed: false, message: `The ${p.regulator} pledge is not available yet.` });
     const { rows } = await pool.query('SELECT typed_name, signed_at FROM pledge_signatures WHERE practitioner_id = $1 AND pledge_version_id = $2', [req.user.id, pledge.id]);
     res.json({ pledge, signed: rows.length > 0, signature: rows[0] || null, sign_as: p.full_name });
@@ -242,7 +272,7 @@ router.get('/pledge', async (req, res) => {
 // POST /api/practitioner/pledge/sign  { pledge_version_id, typed_name, agree: true }
 router.post('/pledge/sign', async (req, res) => {
     const p = await myProfile(req.user.id);
-    const pledge = await currentPledge(p.regulator);
+    const pledge = await currentPledge(p.regulator || 'STAFF');
     if (!pledge) throw conflict(`The ${p.regulator} pledge is not published on the platform yet, so it cannot be signed.`);
     const v = check(req.body);
     const versionId = v.number('pledge_version_id', { required: true, integer: true, min: 1, label: 'Pledge version' });

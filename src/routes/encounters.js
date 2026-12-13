@@ -1,4 +1,11 @@
-// The standard patient assessment (one "encounter" per visit). For general patients it is the
+// The patient assessment (one "encounter" per visit).
+//
+// NEW VISITS (migration 015): the clinician workspace from the Clinician Services Mockup is the only
+// assessment tool. A visit is started for one of its forms (POST / with form_id), the answers are saved
+// as a draft (PUT /:id/form) and signed (POST /:id/sign). Forms and keys: src/lib/workspace.js.
+//
+// EARLIER VISITS were recorded with the formats below; they stay readable, and their endpoints remain
+// for drafts started before the change. For general patients the earlier format was the
 // OPD Patient Record Card: the adult card from 15 years, the paediatric card under 15 (see
 // db/migrations/010_opd_record_card.sql for how each line of the card is stored). Programme
 // modules (Under Five, Antenatal ...) add their own fields to the card. The record covers:
@@ -13,14 +20,16 @@
 //   8. Investigations, medications, treatment plan, referral, follow-up (Plan)
 //   9. Sign                                     after signing nothing changes; corrections are amendments
 //
-// Only the practitioner the patient has authorised can start or write an encounter; the
-// database checks this on every write (encounters_guard, encounter_children_guard).
+// Any approved staff member can start a visit (walk-in or booked); after that only staff with access
+// to the file can write to it. The database checks this on every write (encounters_guard,
+// encounter_children_guard; see migration 013).
 const express = require('express');
 const pool = require('../../db/pool');
-const { check, isUuid } = require('../lib/validate');
+const { check, isUuid, inZambia } = require('../lib/validate');
 const { badRequest, notFound, conflict, forbidden } = require('../lib/errors');
-const { audit } = require('../lib/audit');
-const { loadModule, moduleFitsPatient, validateModuleData } = require('../lib/modules');
+const { audit, transaction } = require('../lib/audit');
+const workspace = require('../lib/workspace');
+const { validateModuleData } = require('../lib/modules');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
@@ -72,7 +81,9 @@ async function loadOwn(req) {
     if (!isUuid(req.params.id)) throw notFound('Encounter not found.');
     const { rows: [e] } = await pool.query(
         `SELECT e.*, f.patient_id, p.sex AS patient_sex, date_part('year', age(e.encounter_at, p.date_of_birth))::int AS patient_age,
-                p.date_of_birth, m.fields AS module_fields, m.name AS module_name
+                p.date_of_birth, m.fields AS module_fields, m.name AS module_name, m.standards AS module_standards,
+                encounter_open_until(e.encounter_at) AS open_until,
+                (e.signed_at IS NULL OR now() < encounter_open_until(e.encounter_at)) AS is_open
          FROM encounters e JOIN patient_files f ON f.id = e.patient_file_id JOIN patients p ON p.id = f.patient_id
          JOIN assessment_modules m ON m.code = e.module_code
          WHERE e.id = $1`, [req.params.id]);
@@ -93,47 +104,134 @@ function pickText(obj, keys) {
 }
 
 // ---------- Start ----------
-// POST /api/encounters  { booking_id, module_code? = 'opd' }
-// Needs an open (confirmed or in-progress) booking with you, and the patient's authorisation.
+// POST /api/encounters
+//   { booking_id }                    from a confirmed or in-progress booking with you, or
+//   { patient_id }                    a walk-in: any approved staff member can start a visit with any
+//                                     registered patient (owner's rule: seeing a patient makes them yours)
+//   form_id                           the service's form from the clinician workspace (GET /api/reference/workspace)
+//   latitude?, longitude?             where you are, captured by the app when it can. Location NEVER stops a
+//                                     visit: missing or outside Zambia is only recorded (migration 015).
+// Starting the visit adds the patient to your patients (care_relationships, migration 013).
 router.post('/', async (req, res) => {
     const v = check(req.body);
-    const bookingId = v.string('booking_id', { required: true, max: 40, label: 'Booking' });
-    const moduleCode = v.string('module_code', { max: 40 }) || 'opd';
+    const bookingId = v.string('booking_id', { max: 40, label: 'Booking' });
+    const patientId = v.string('patient_id', { max: 40, label: 'Patient' });
+    const formId = v.string('form_id', { required: true, max: 40, label: 'Service' });
+    if (formId && !workspace.getForm(formId)) v.fail('form_id', 'Choose a service from the list.');
+    if (!bookingId && !patientId) v.fail('patient_id', 'Choose the patient, or start from a booking.');
     if (bookingId && !isUuid(bookingId)) v.fail('booking_id', 'Not a valid booking.');
+    if (patientId && !isUuid(patientId)) v.fail('patient_id', 'Not a valid patient.');
     v.done();
-    const { rows: [b] } = await pool.query(
-        `SELECT b.id, b.status, b.practitioner_id, b.patient_id, f.id AS file_id, p.sex,
-                date_part('year', age(p.date_of_birth))::int AS age_years,
-                can_access_patient_file(b.practitioner_id, b.patient_id) AS access,
-                concat_ws(', ', NULLIF(p.address_text, ''), t.name) AS address, d.name AS district, p.next_of_kin_name,
-                (SELECT e.patient_details FROM encounters e WHERE e.patient_file_id = f.id AND e.patient_details <> '{}'
-                 ORDER BY e.encounter_at DESC LIMIT 1) AS last_details
-         FROM bookings b JOIN patients p ON p.id = b.patient_id JOIN patient_files f ON f.patient_id = p.id
-         LEFT JOIN districts d ON d.id = p.district_id LEFT JOIN towns t ON t.id = p.town_id
-         WHERE b.id = $1`, [bookingId]);
-    if (!b || b.practitioner_id !== req.user.id) throw notFound('Booking not found.');
-    if (!['confirmed', 'in_progress'].includes(b.status)) throw conflict('Start the assessment from a confirmed or in-progress booking.');
-    if (!b.access) throw forbidden('The patient has not authorised you to open their file. Send an access request from the booking.');
-    const m = await loadModule(moduleCode);
-    const unfit = moduleFitsPatient(m, { sex: b.sex, age_years: b.age_years });
-    if (unfit) throw conflict(unfit);
+    // Location: kept when it is a sensible point, otherwise simply recorded as unavailable
+    const lat = Number(req.body.latitude), lng = Number(req.body.longitude);
+    const located = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    const locationStatus = !located ? 'unavailable' : inZambia(lat, lng) ? 'captured' : 'outside_zambia';
+
+    const PATIENT_SQL = `
+        SELECT p.id AS patient_id, f.id AS file_id, p.sex,
+               date_part('year', age(p.date_of_birth))::int AS age_years,
+               ((current_date - p.date_of_birth) / 365.25)::float AS age_exact,
+               concat_ws(', ', NULLIF(p.address_text, ''), t.name) AS address, d.name AS district, p.next_of_kin_name,
+               (SELECT e.patient_details FROM encounters e WHERE e.patient_file_id = f.id AND e.patient_details <> '{}'
+                ORDER BY e.encounter_at DESC LIMIT 1) AS last_details
+        FROM patients p JOIN patient_files f ON f.patient_id = p.id
+        LEFT JOIN districts d ON d.id = p.district_id LEFT JOIN towns t ON t.id = p.town_id`;
+    let pat, booking = null;
+    if (bookingId) {
+        const { rows: [b] } = await pool.query('SELECT id, status, practitioner_id, patient_id FROM bookings WHERE id = $1', [bookingId]);
+        if (!b || b.practitioner_id !== req.user.id) throw notFound('Booking not found.');
+        // Owner's rule (November 2026): the assessment form has no restrictions; a record can be started
+        // from any of your bookings, at any time. A cancelled or missed visit simply is not linked.
+        booking = ['cancelled', 'no_show'].includes(b.status) ? null : b.id;
+        ({ rows: [pat] } = await pool.query(PATIENT_SQL + ' WHERE p.id = $1', [b.patient_id]));
+    } else {
+        ({ rows: [pat] } = await pool.query(PATIENT_SQL + ' WHERE p.id = $1', [patientId]));
+        if (!pat) throw notFound('Patient not found.');
+        // A walk-in with someone you also have an open booking with today is linked to that booking
+        const { rows: [b] } = await pool.query(
+            `SELECT b.id FROM bookings b
+             WHERE b.practitioner_id = $1 AND b.patient_id = $2 AND b.status IN ('confirmed', 'in_progress')
+               AND (b.starts_at AT TIME ZONE 'Africa/Lusaka')::date = (now() AT TIME ZONE 'Africa/Lusaka')::date
+             ORDER BY b.starts_at LIMIT 1`, [req.user.id, pat.patient_id]);
+        booking = b ? b.id : null;
+    }
+    const { rows: [me] } = await pool.query('SELECT practitioner_is_approved($1) AS ok', [req.user.id]);
+    if (!me.ok) throw forbidden('Your profile must be approved (licence and pledge) before you can see patients.');
+
+    const form = workspace.getForm(formId);
     // The card's patient details start from the last visit's card, then the patient's profile
-    const details = { ...(b.last_details || {}) };
-    for (const [k, v] of Object.entries({ address: b.address, district: b.district, next_of_kin_name: b.next_of_kin_name })) {
-        if (!details[k] && v) details[k] = v;
+    const details = { ...(pat.last_details || {}) };
+    for (const [k, val] of Object.entries({ address: pat.address, district: pat.district, next_of_kin_name: pat.next_of_kin_name })) {
+        if (!details[k] && val) details[k] = val;
     }
     const { rows: [e] } = await pool.query(
-        `INSERT INTO encounters (patient_file_id, booking_id, practitioner_id, module_code, patient_details) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [b.file_id, b.id, req.user.id, m.code, details]);
-    await audit(req, 'encounter.start', 'patient', b.patient_id, { encounter_id: e.id, module: m.code });
-    res.status(201).json({
-        encounter_id: e.id,
-        card: cardFor(b.age_years),
-        module: { code: m.code, name: m.name, fields: m.fields },
-        triage_required: b.age_years !== null && b.age_years < CHILD_AGE,
-        exam_systems: EXAM_SYSTEMS
-    });
+        `INSERT INTO encounters (patient_file_id, booking_id, practitioner_id, module_code, form_id, patient_details,
+                                 started_latitude, started_longitude, location_status)
+         VALUES ($1, $2, $3, 'workspace', $4, $5, $6, $7, $8) RETURNING id`,
+        [pat.file_id, booking, req.user.id, form.id, details, located ? lat : null, located ? lng : null, locationStatus]);
+    await audit(req, 'encounter.start', 'patient', pat.patient_id,
+        { encounter_id: e.id, form: form.id, booking_id: booking, walk_in: !bookingId, location: locationStatus });
+    res.status(201).json({ encounter_id: e.id, patient_id: pat.patient_id, form_id: form.id, location_status: locationStatus });
 });
+
+// ---------- Clinician workspace: save the answers (draft only) ----------
+// PUT /api/encounters/:id/form  { values: { "<form>:<section>:<field>": value, ... } }
+// Replaces the saved answers with these. Keys are described in src/lib/workspace.js.
+router.put('/:id/form', async (req, res) => {
+    const e = await loadOwn(req);
+    if (e.module_code !== 'workspace') { mustBeDraft(e); throw conflict('This visit was recorded with an earlier format.'); }
+    if (!e.is_open) throw conflict('This record closed one day after the visit. Add an amendment to correct it.');
+    const { values, error } = workspace.cleanValues(e.form_id, req.body && req.body.values);
+    if (error) throw badRequest(error);
+    if (!e.signed_at) {
+        await pool.query('UPDATE encounters SET form_values = $2 WHERE id = $1', [e.id, JSON.stringify(values)]);
+        return res.json({ message: 'Draft saved.', saved_at: new Date().toISOString() });
+    }
+    // A signed record edited within its day: it must still have a diagnosis; the change is kept as a new version
+    const problems = workspace.signingProblems(e.form_id, values);
+    if (Object.keys(problems).length) throw badRequest('The record cannot be saved.', problems);
+    const version = await transaction(async db => {
+        await db.query('UPDATE encounters SET form_values = $2, edited_at = now() WHERE id = $1', [e.id, JSON.stringify(values)]);
+        await mirrorWorkspace(db, req, e, values);
+        const n = await addVersion(db, e.id, 'edited', values, req.user.id);
+        await audit(req, 'encounter.edit', 'patient', e.patient_id, { encounter_id: e.id, version: n }, db);
+        return n;
+    });
+    res.json({ message: `Changes saved (version ${version}). The record stays open until ${fmtLusaka(e.open_until)}.`, saved_at: new Date().toISOString(), version });
+});
+
+const fmtLusaka = d => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lusaka' }).format(new Date(d));
+
+async function addVersion(db, encounterId, kind, values, userId) {
+    const { rows: [v] } = await db.query(
+        `INSERT INTO encounter_versions (encounter_id, version, kind, form_values, saved_by)
+         VALUES ($1, (SELECT coalesce(max(version), 0) + 1 FROM encounter_versions WHERE encounter_id = $1), $2, $3, $4)
+         RETURNING version`, [encounterId, kind, JSON.stringify(values), userId]);
+    return v.version;
+}
+
+// The diagnoses and vital signs of a workspace record are also kept in their own tables, for reports
+// and the patient's charts. Rewritten on signing and on each change while the record is open.
+async function mirrorWorkspace(db, req, e, values) {
+    const form = workspace.getForm(e.form_id);
+    await db.query('DELETE FROM diagnoses WHERE encounter_id = $1', [e.id]);
+    const dx = workspace.diagnosesOf(form, values);
+    for (const [i, d] of dx.entries()) {
+        const ten = d.sys === 'ICD-10';
+        await db.query(
+            `INSERT INTO diagnoses (encounter_id, icd10_code, icd10_title, icd11_code, icd11_title, certainty, is_primary, notes)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+            [e.id, ten ? d.code : null, ten ? d.title : null, ten ? null : d.code, ten ? null : d.title,
+             d.certainty === 'Confirmed' ? 'confirmed' : 'working', i === 0, d.basis || null]);
+    }
+    await db.query('DELETE FROM vitals WHERE encounter_id = $1', [e.id]);
+    const vit = workspace.vitalsOf(form, values);
+    if (vit) {
+        const keys = Object.keys(vit).filter(k => vit[k] !== null);
+        if (keys.length) await db.query(`INSERT INTO vitals (encounter_id, recorded_by, ${keys.join(', ')}) VALUES ($1, $2, ${keys.map((k, i) => '$' + (i + 3)).join(', ')})`,
+            [e.id, req.user.id, ...keys.map(k => vit[k])]);
+    }
+}
 
 // GET /api/encounters/:id  -> the draft or signed encounter with its parts
 router.get('/:id', async (req, res) => {
@@ -148,10 +246,45 @@ router.get('/:id', async (req, res) => {
         `SELECT p.full_name, p.patient_number, p.sex, p.date_of_birth, pp.full_name AS practitioner_name, c.name AS cadre_name
          FROM patients p, practitioner_profiles pp JOIN cadres c ON c.code = pp.cadre_code
          WHERE p.id = $1 AND pp.user_id = $2`, [e.patient_id, e.practitioner_id]);
-    const { module_fields, date_of_birth, ...rest } = e;
+    const { module_fields, module_standards, date_of_birth, is_open, open_until, ...rest } = e;
+    // the documents this service's format follows (reference_documents, docs/references/)
+    const { rows: standards } = await pool.query(
+        'SELECT code, title, publisher, year FROM reference_documents WHERE code = ANY($1::text[]) ORDER BY sort_order', [module_standards || []]);
+    // Workspace visits: the form, and the patient ribbon (from the patient's profile and their last card)
+    let workspaceInfo = null;
+    if (e.module_code === 'workspace') {
+        const { rows: [pf] } = await pool.query(
+            `SELECT concat_ws(', ', NULLIF(p.address_text, ''), t.name) AS address, d.name AS district,
+                    p.next_of_kin_name, p.next_of_kin_phone, p.phone
+             FROM patients p LEFT JOIN districts d ON d.id = p.district_id LEFT JOIN towns t ON t.id = p.town_id WHERE p.id = $1`, [e.patient_id]);
+        const det = e.patient_details || {};
+        workspaceInfo = {
+            form: workspace.getForm(e.form_id),
+            values: e.form_values || {},
+            summary: workspace.summarise(e.form_id, e.form_values || {}, { dob: date_of_birth }),
+            ribbon: [
+                { label: 'Address', value: det.address || pf.address || null }, { label: 'Chief', value: det.chief || null },
+                { label: 'District', value: det.district || pf.district || null }, { label: 'Religion', value: det.religion || null },
+                { label: 'Next of kin', value: det.next_of_kin_name || pf.next_of_kin_name || null },
+                { label: 'Next of kin address', value: det.next_of_kin_address || null },
+            ],
+            location_status: e.location_status,
+        };
+        const { rows: hist } = await pool.query(
+            `SELECT v.version, v.kind, v.saved_at, v.form_values, pp.full_name AS saved_by_name
+             FROM encounter_versions v LEFT JOIN practitioner_profiles pp ON pp.user_id = v.saved_by
+             WHERE v.encounter_id = $1 ORDER BY v.version DESC`, [e.id]);
+        workspaceInfo.history = hist.map(h => ({
+            version: h.version, kind: h.kind, saved_at: h.saved_at, saved_by: h.saved_by_name,
+            summary: workspace.summarise(e.form_id, h.form_values || {}, { dob: date_of_birth }),
+        }));
+    }
     res.json({
-        encounter: { ...rest, status: e.signed_at ? 'signed' : 'draft', vitals, triage: triage || null, diagnoses, amendments },
+        encounter: { ...rest, status: e.signed_at ? 'signed' : 'draft', editable: is_open, open_until,
+                     practitioner_name: p.practitioner_name, cadre_name: p.cadre_name, vitals, triage: triage || null, diagnoses, amendments },
+        workspace: workspaceInfo,
         module_fields,
+        standards,
         card: cardFor(e.patient_age),
         patient: { full_name: p.full_name, patient_number: p.patient_number, sex: p.sex, date_of_birth: p.date_of_birth, age_years: e.patient_age },
         staff: { name: p.practitioner_name, cadre: p.cadre_name },
@@ -364,6 +497,7 @@ router.delete('/:id/diagnoses/:dxId', async (req, res) => {
 router.post('/:id/sign', async (req, res) => {
     const e = await loadOwn(req);
     mustBeDraft(e);
+    if (e.module_code === 'workspace') return signWorkspace(req, res, e);
     const missing = {};
     if (!e.presenting_complaint) missing.presenting_complaint = 'Record the chief complaints.';
     const { rows: [counts] } = await pool.query(
@@ -384,6 +518,22 @@ router.post('/:id/sign', async (req, res) => {
     await audit(req, 'encounter.sign', 'patient', e.patient_id, { encounter_id: e.id });
     res.json({ message: 'Signed. The record can no longer be changed; add an amendment to correct it.' });
 });
+
+// Signing a workspace record: the clinician confirms it; it needs a diagnosis. Signing is version 1
+// of the record's history.
+async function signWorkspace(req, res, e) {
+    const values = e.form_values || {};
+    const problems = workspace.signingProblems(e.form_id, values);
+    if (req.body?.confirm !== true) problems.confirm = 'Tick the box to confirm the record is accurate and will be kept confidential.';
+    if (Object.keys(problems).length) throw badRequest('The record is not ready to sign.', problems);
+    await transaction(async db => {
+        await mirrorWorkspace(db, req, e, values);
+        await db.query('UPDATE encounters SET signed_at = now() WHERE id = $1', [e.id]);
+        await addVersion(db, e.id, 'signed', values, req.user.id);
+        await audit(req, 'encounter.sign', 'patient', e.patient_id, { encounter_id: e.id, form: e.form_id }, db);
+    });
+    res.json({ message: `Signed and submitted to the patient's file. You can still edit it until ${fmtLusaka(e.open_until)}; every change is kept in its history. After that, add an amendment to correct it.` });
+}
 
 // POST /api/encounters/:id/amendments  { field, new_value, reason }   (signed encounters only)
 router.post('/:id/amendments', async (req, res) => {

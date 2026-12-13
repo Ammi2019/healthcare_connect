@@ -37,4 +37,22 @@ function decrypt(stored) {
 // Show only the last 3 characters, e.g. "******/10/1" -> "*******0/1"
 const mask = v => (v ? '*'.repeat(Math.max(v.length - 3, 0)) + v.slice(-3) : null);
 
-module.exports = { encrypt, decrypt, mask };
+/**
+ * Keyed hash for exact-match search of an encrypted value (e.g. find a patient by NRC) without
+ * decrypting anything. HMAC-SHA256 with a key derived from DATA_ENCRYPTION_KEY, so the hash is
+ * useless without the key. Returns 64 hex characters.
+ * @param {string} value  already normalised (e.g. NRC digits only)
+ */
+function lookupHash(value) {
+    const k = crypto.createHmac('sha256', key()).update('lookup-hash-v1').digest();
+    return crypto.createHmac('sha256', k).update(String(value)).digest('hex');
+}
+
+// Zambian NRC: 123456/78/9. Returns the digits ("123456789") or null when the format is wrong.
+function normaliseNrc(v) {
+    const m = String(v || '').trim().match(/^(\d{6})\s*\/\s*(\d{2})\s*\/\s*(\d)$/);
+    return m ? m[1] + m[2] + m[3] : null;
+}
+const formatNrc = digits => `${digits.slice(0, 6)}/${digits.slice(6, 8)}/${digits.slice(8)}`;
+
+module.exports = { encrypt, decrypt, mask, lookupHash, normaliseNrc, formatNrc };

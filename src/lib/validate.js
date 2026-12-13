@@ -108,4 +108,12 @@ function check(src = {}) {
     return v;
 }
 
-module.exports = { check, normalisePhone, isUuid, isDate };
+/**
+ * Is a point inside Zambia? Uses the same bounding box as in_zambia() in the database
+ * (about 8.2°S–18.1°S, 22.0°E–33.7°E), so the API and the database agree.
+ */
+function inZambia(lat, lng) {
+    return lat >= -18.08 && lat <= -8.20 && lng >= 21.99 && lng <= 33.71;
+}
+
+module.exports = { check, normalisePhone, isUuid, isDate, inZambia };

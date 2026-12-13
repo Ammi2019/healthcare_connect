@@ -1,4 +1,4 @@
-// The health worker's public profile: photo, about me, fee, services, and base location
+// My details: photo, about me, fee, services, and base location
 // (patients only ever see it rounded to about 1 km). A profile photo is required before approval;
 // every new photo is checked by a verifier before patients see it.
 import { useEffect, useState } from 'react';
@@ -72,7 +72,8 @@ export default function Profile() {
             <Choice label="At my clinic" value={clinic} onChange={setClinic} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
             <Choice label="At the patient's home" value={home} onChange={setHome} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
             <Choice label="By phone or video" value={tele} onChange={setTele} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
-            {home === 'yes' ? <Field label="How far I travel for home visits (km)" value={f.service_radius_km} onChangeText={set('service_radius_km')} keyboardType="decimal-pad" error={fields.service_radius_km} /> : null}
+            <Field label="How far I go for home visits and nearby requests (km)" value={f.service_radius_km} onChangeText={set('service_radius_km')}
+                keyboardType="decimal-pad" hint="Up to 100 km. Empty means 25 km." error={fields.service_radius_km} />
             <Heading>Where I work from</Heading>
             <Field label="Clinic address (shown after a booking is confirmed)" value={f.practice_address} onChangeText={set('practice_address')} />
             <Button title={point ? 'Base location set ✓ (tap to update)' : 'Use my current location as my base'} kind="secondary" onPress={locate} />

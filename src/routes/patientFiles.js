@@ -21,7 +21,7 @@ const STANDING_FIELDS = ['allergies', 'chronic_conditions', 'current_medicines',
 async function requireAccess(req) {
     if (!isUuid(req.params.patientId)) throw notFound('Patient not found.');
     const { rows: [a] } = await pool.query('SELECT can_access_patient_file($1, $2) AS ok', [req.user.id, req.params.patientId]);
-    if (!a.ok) throw forbidden('The patient has not authorised you to open their file. Send an access request from your booking with them.');
+    if (!a.ok) throw forbidden('You can open a patient\'s file once you have a booked session with them or have started a visit with them.');
 }
 
 // GET /api/patients/:patientId/file  -> the whole file (signed visits, plus your own drafts)

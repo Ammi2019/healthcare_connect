@@ -12,6 +12,9 @@ async function loadModule(code) {
     return m;
 }
 
+// 0.17 years -> "2 months", 5 -> "5 years"
+const ageText = y => (Number(y) < 1 ? `${Math.round(Number(y) * 12)} months` : `${Number(y)} years`);
+
 /**
  * Check the module fits the patient (sex and age limits). Returns an error message or null.
  * @param {object} m        module row
@@ -20,8 +23,8 @@ async function loadModule(code) {
 function moduleFitsPatient(m, patient) {
     if (m.sex !== 'any' && patient.sex !== m.sex) return `${m.name} is for ${m.sex} patients.`;
     if (patient.age_years !== null && patient.age_years !== undefined) {
-        if (m.min_age_years !== null && patient.age_years < Number(m.min_age_years)) return `${m.name} is for patients aged ${Number(m.min_age_years)} and over.`;
-        if (m.max_age_years !== null && patient.age_years >= Number(m.max_age_years)) return `${m.name} is for patients under ${Number(m.max_age_years)}.`;
+        if (m.min_age_years !== null && patient.age_years < Number(m.min_age_years)) return `${m.name} is for patients aged ${ageText(m.min_age_years)} and over.`;
+        if (m.max_age_years !== null && patient.age_years >= Number(m.max_age_years)) return `${m.name} is for patients under ${ageText(m.max_age_years)}.`;
     }
     return null;
 }

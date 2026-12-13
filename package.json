@@ -15,7 +15,9 @@
     "test:api": "node test/api.e2e.js",
     "admin:create": "node scripts/create-admin.js",
     "secrets": "node scripts/make-secrets.js",
-    "demo:data": "node scripts/demo-data.js"
+    "demo:data": "node scripts/demo-data.js",
+    "references:fetch": "node scripts/fetch-references.js",
+    "start:cluster": "node src/cluster.js"
   },
   "engines": {
     "node": ">=18"

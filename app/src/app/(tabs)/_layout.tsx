@@ -21,7 +21,6 @@ export default function TabsLayout() {
             <Tabs.Screen name="index" options={{ title: 'Find care', tabBarIcon: icon('search') }} />
             <Tabs.Screen name="bookings" options={{ title: 'My bookings', tabBarIcon: icon('calendar') }} />
             <Tabs.Screen name="file" options={{ title: 'My file', tabBarIcon: icon('folder-open') }} />
-            <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: icon('person-circle'), tabBarBadge: unread ? unread : undefined }} />
         </Tabs>
     );
 }

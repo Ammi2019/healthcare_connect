@@ -26,7 +26,8 @@ export function fileHtml(f: PatientFile, printedOn = new Date()): string {
         const triageSigns = e.triage ? [...e.triage.emergency_signs, ...e.triage.priority_signs] : [];
         return `
         <section class="visit">
-          <h3>${esc(e.module_code && e.module_code !== 'opd' ? e.module_name : cardTitle(card))} · ${esc(formatDateTime(e.encounter_at))}</h3>
+          <h3>${esc(e.form_id || (e.module_code && e.module_code !== 'opd') ? e.module_name : cardTitle(card))} · ${esc(formatDateTime(e.encounter_at))}</h3>
+          ${e.form_id && e.form_summary ? e.form_summary.map(sec => section(sec.section, sec.items.map(it => row(it.label, it.value)).join(''))).join('') : `
           ${e.triage ? section('Emergency triage (WHO ETAT)', row('Category', TRIAGE[e.triage.category] + (triageSigns.length ? ': ' + triageSigns.join(', ') : ''))) : ''}
           ${section('Observations/vitals', observationLines(v).map(([l, val]) => row(l, val)).join('') || row('Recorded', 'None'))}
           ${Object.keys(det).length ? section('Patient details', PATIENT_DETAILS.map(([k, l]) => row(l, det[k])).join('')) : ''}
@@ -36,8 +37,9 @@ export function fileHtml(f: PatientFile, printedOn = new Date()): string {
           ${section('Provisional diagnosis', e.diagnoses.map(d => row(d.is_primary ? 'Diagnosis' : 'Other diagnosis', diagnosisText(d))).join('') || row('Diagnosis', '—'))}
           ${section('Laboratory investigations', e.investigations.map(i => row(i.test, i.result || i.status.replace(/_/g, ' '))).join('') || row('Tests', '—'))}
           ${section('Management', row('Plan', e.plan || '—') + e.medications.map(m => row('Medicine', [m.drug, m.dose, m.route, m.frequency, m.duration].filter(Boolean).join(' '))).join('')
-              + (e.referral ? row('Referred to', `${e.referral.to_facility} (${e.referral.urgency}): ${e.referral.reason}`) : '') + row('Review', e.follow_up_on ? formatDate(e.follow_up_on) : null))}
-          ${section('Diagnosis', row('OPD diagnosis', primary ? diagnosisText(primary) : '—') + OUTCOME.map(([k, l]) => row(l, e.outcome?.[k])).join(''))}
+              + (e.referral ? row('Referred to', `${e.referral.to_facility} (${e.referral.urgency}): ${e.referral.reason}`) : '') + row('Review', e.follow_up_on ? formatDate(e.follow_up_on) : null))}`}
+          ${(e.prescriptions || []).length ? section('Prescriptions', (e.prescriptions || []).map(rx => row(rx.rx_number || '', rx.items.map(i => `${i.medicine} ${i.dosage_form} ${i.strength}: ${i.dose} ${i.frequency_label}${i.duration_days ? ` for ${i.duration_days} days` : ''} (qty ${i.quantity} ${i.unit})`).join('; ') + ` — ${rx.status.replace(/_/g, ' ')}`)).join('')) : ''}
+          ${e.form_id ? '' : section('Diagnosis', row('OPD diagnosis', primary ? diagnosisText(primary) : '—') + OUTCOME.map(([k, l]) => row(l, e.outcome?.[k])).join(''))}
           ${section('Staff', row('Staff', `${e.practitioner_name} (${e.cadre_name})`) + row('Signed', e.signed_at ? formatDateTime(e.signed_at) : 'Not signed'))}
           ${e.amendments.length ? section('Corrections', e.amendments.map(a => row(formatDateTime(a.created_at), `${a.field}: ${a.new_value} (${a.reason})`)).join('')) : ''}
         </section>`;

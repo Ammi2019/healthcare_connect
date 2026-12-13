@@ -21,7 +21,6 @@ export default function ReviewAccount() {
                     <Heading>Administration</Heading>
                     <Link title="Audit log" text="Every sign-in-protected action: file views, exports, shares, reviews, status changes." href="/review/audit" />
                     <Link title="Districts and NRC codes" text="Enter the NRC district codes that end patient numbers (e.g. -64 Chingola)." href="/review/districts" />
-                    <Link title="Staff accounts" text="Create verifier and administrator accounts." href="/review/staff" />
                 </>
             ) : null}
             <Heading>Your account</Heading>

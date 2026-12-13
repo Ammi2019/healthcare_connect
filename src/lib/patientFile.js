@@ -4,6 +4,8 @@
 // and share links, so all of them see the same record.
 const pool = require('../../db/pool');
 const { notFound } = require('./errors');
+const { loadPrescriptions } = require('./prescriptions');
+const { getForm, summarise } = require('./workspace');
 
 /**
  * @param {string} patientId
@@ -39,6 +41,10 @@ async function buildPatientFile(patientId, { draftsBy = null } = {}) {
                 e.presenting_complaint, e.history_of_complaint, e.systems_review, e.histories, e.examination,
                 e.module_data, e.assessment_notes, e.investigations, e.medications, e.plan, e.referral,
                 e.follow_up_on, e.signed_at, e.created_at, e.patient_details, e.examination_notes, e.outcome,
+                e.form_id, e.form_values, e.edited_at,
+                encounter_open_until(e.encounter_at) AS open_until,
+                (e.signed_at IS NULL OR now() < encounter_open_until(e.encounter_at)) AS open,
+                (SELECT count(*) FROM encounter_versions v WHERE v.encounter_id = e.id)::int AS versions,
                 date_part('year', age(e.encounter_at, (SELECT date_of_birth FROM patients WHERE id = f.patient_id)))::int AS age_at_visit
          FROM encounters e
          JOIN patient_files f ON f.id = e.patient_file_id
@@ -72,7 +78,18 @@ async function buildPatientFile(patientId, { draftsBy = null } = {}) {
             e.diagnoses = (dx[e.id] || []).map(({ encounter_id, ...d }) => d);
             e.amendments = (amend[e.id] || []).map(({ encounter_id, ...a }) => a);
             e.status = e.signed_at ? 'signed' : 'draft';
+            // Workspace visits (migration 015): the form's name, and the record in words
+            if (e.form_id) {
+                const form = getForm(e.form_id);
+                e.module_name = form ? form.name : e.module_name;
+                e.service_group = form ? form.group : null;
+                e.form_summary = summarise(e.form_id, e.form_values || {}, { dob: patient.date_of_birth });
+            }
+            delete e.form_values;
         }
+        // signed prescriptions (and their dispensing) from each visit
+        const rxs = await loadPrescriptions(`rx.encounter_id = ANY($1::uuid[]) AND rx.status <> 'draft'`, [ids]);
+        for (const e of encounters) e.prescriptions = rxs.filter(r => r.encounter_id === e.id);
     }
     return { patient, standing_history: standing || null, encounters, generated_at: new Date().toISOString() };
 }

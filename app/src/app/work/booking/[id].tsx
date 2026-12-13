@@ -1,26 +1,20 @@
 // A booking, from the health worker's side, with every action they can take:
 //   requested   -> confirm, or decline (cancel with a reason)
-//   confirmed   -> ask for access to the patient's file, check in (GPS for home visits),
+//   confirmed   -> check in (location captured automatically when possible, never required),
 //                  mark a no-show, cancel
 //   in_progress -> check out
 //   any time    -> open the patient's file once the patient has approved access
-//   with access -> start or open the OPD patient record card (the assessment) for this visit
+//   with access -> start or open the clinician workspace form (the assessment) for this visit
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as Location from 'expo-location';
+import { tryPosition } from '@/lib/location';
 import { Linking, View } from 'react-native';
 import { api, type WorkerBooking } from '@/lib/api';
-import { BOOKING_STATUS, formatDateTime, formatTime, money, statusTone, VISIT_TYPE } from '@/lib/format';
+import { BOOKING_STATUS, formatDateTime, formatStamp, formatTime, money, statusTone, VISIT_TYPE } from '@/lib/format';
 import { formError, useApi } from '@/lib/useApi';
-import { Badge, Button, Card, Choice, Field, Heading, Loading, Notice, Row, Screen, Small, Title } from '@/ui/components';
+import { Badge, Body, Button, Card, Choice, Field, Heading, Loading, Notice, Row, Screen, Small, Title } from '@/ui/components';
 import { space } from '@/ui/theme';
 
-async function here(): Promise<{ latitude: number; longitude: number } | null> {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return null;
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-}
 
 export default function WorkBooking() {
     const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,15 +25,10 @@ export default function WorkBooking() {
     const [reason, setReason] = useState('');
     const [scope, setScope] = useState<'single_visit' | 'ongoing'>('single_visit');
 
-    async function openCard() {
-        if (data?.booking.encounter) { router.push(`/work/assessment/${data.booking.encounter.id}`); return; }
-        setBusy('card'); setMsg(null);
-        try {
-            const r = await api<{ encounter_id: string }>('/encounters', { method: 'POST', body: { booking_id: id } });
-            router.push(`/work/assessment/${r.encounter_id}`);
-            await reload();
-        } catch (e) { setMsg({ tone: 'danger', text: formError(e).message }); } finally { setBusy(null); }
-    }
+    // A new record starts from the Services menu (General Cases, Maternity, Physio ...), which
+    // opens the chosen service's assessment format.
+    // A visit can hold several assessments (migration 017); each opens on its own.
+    function newAssessment() { router.push(`/work/services/${id}`); }
 
     async function act(name: string, path: string, body?: object, done?: string) {
         setBusy(name); setMsg(null);
@@ -51,10 +40,11 @@ export default function WorkBooking() {
         } catch (e) { setMsg({ tone: 'danger', text: formError(e).message }); } finally { setBusy(null); }
     }
 
+    // Check-in and check-out send where you are when the device can tell; without it the visit
+    // still goes ahead (owner's rule: location never stops a visit).
     async function withLocation(name: 'check-in' | 'check-out') {
-        let point = null;
-        try { point = await here(); } catch { point = null; }
-        if (!point && data?.booking.type === 'home') { setMsg({ tone: 'danger', text: 'Your location is needed for a home visit. Allow location access and try again.' }); return; }
+        setBusy(name); setMsg(null);
+        const point = await tryPosition();
         await act(name, name, point || {});
     }
 
@@ -92,15 +82,28 @@ export default function WorkBooking() {
                 {b.status === 'confirmed' ? <Button title="Patient did not come" kind="secondary" onPress={() => act('no-show', 'no-show')} busy={busy === 'no-show'} /> : null}
             </View>
 
-            <Heading>Patient file</Heading>
-            {b.encounter || (b.file_access && (b.status === 'confirmed' || b.status === 'in_progress')) ? (
+            <Heading>Assessments</Heading>
+            {(b.encounters || []).map(a => (
+                <Card key={a.id} onPress={a.mine ? () => router.push(`/work/assessment/${a.id}`) : undefined}
+                    accessibilityLabel={`${a.title}, ${formatStamp(a.encounter_at)}, by ${a.practitioner_name}`}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginBottom: space.xs }}>
+                        <Badge tone={a.signed ? 'success' : 'warning'} text={a.signed ? 'Signed' : 'Draft'} />
+                        {a.signed ? <Badge tone={a.open ? 'info' : 'neutral'} text={a.open ? 'Open for editing' : 'Closed'} /> : null}
+                    </View>
+                    <Body style={{ fontWeight: '700' }}>{a.title}</Body>
+                    <Small muted={false}>{formatStamp(a.encounter_at)}</Small>
+                    <Small>By {a.practitioner_name} · {a.cadre_name}{a.edited_at ? ` · last edited ${formatStamp(a.edited_at)}` : ''}</Small>
+                </Card>
+            ))}
+            {!(b.encounters || []).length ? <Small>No assessment yet for this visit.</Small> : null}
+            {!['cancelled', 'no_show'].includes(b.status) ? (
                 <>
-                    <Button title={b.encounter ? (b.encounter.signed ? 'View the signed record card' : 'Continue the record card') : 'Start the patient record card'}
-                        onPress={openCard} busy={busy === 'card'} />
-                    <Small>{b.patient.age !== null && b.patient.age < 15 ? 'Paediatric' : 'Adult'} OPD patient record card: observations, history, examination, diagnosis and management.</Small>
-                    <View style={{ height: space.sm }} />
+                    <Button title={(b.encounters || []).length ? 'Start another assessment' : 'Choose the service and start an assessment'} onPress={newAssessment} />
+                    <Small>Pick the service (General Cases, Maternity, Physio …); each opens its own standard assessment format. A visit can have several assessments.</Small>
                 </>
             ) : null}
+
+            <Heading>Patient file</Heading>
             {b.file_access ? (
                 <>
                     <Notice tone="success" text="The patient has allowed you to open their file." />
